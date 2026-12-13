@@ -1,14 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 320" role="img" aria-labelledby="title">
-<title id="title">Emblème de l’Agence de Renseignements</title>
-<g fill="#f4f6f8" stroke="#080d15" stroke-width="7" stroke-linejoin="round">
-<path d="M25 14 L68 8 L78 54 L112 49 L112 5 L153 5 L153 50 L190 50 L190 5 L231 8 L222 55 L265 62 L278 18 L294 22 L267 120 Q150 159 33 120 Z"/>
-<path d="M58 139 Q150 112 242 139 L280 309 L20 309 Z"/>
-</g>
-<g fill="none" stroke="#080d15" stroke-width="8" stroke-linejoin="round">
-<path d="M73 198 Q150 119 227 198 Q150 277 73 198Z"/>
-<circle cx="150" cy="198" r="37"/>
-<path d="M113 198 Q113 160 150 160 Q187 160 187 198"/>
-<path d="M111 309 V276 Q111 238 150 238 Q189 238 189 276 V309"/>
-</g>
-<circle cx="150" cy="198" r="16" fill="#080d15"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t d">
+<title id="t">ZÉNITH — Escouade spéciale</title><desc id="d">Emblème argenté avec épée verticale, ailes et lauriers sur fond noir.</desc>
+<defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".48" stop-color="#aeb7c1"/><stop offset="1" stop-color="#59636e"/></linearGradient></defs>
+<circle cx="256" cy="256" r="238" fill="#080b10" stroke="#68727d" stroke-width="8"/><circle cx="256" cy="256" r="218" fill="none" stroke="#c3cbd3" stroke-width="3"/><circle cx="256" cy="256" r="174" fill="none" stroke="#68727d" stroke-width="5"/>
+<g fill="none" stroke="url(#s)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path d="M92 310Q48 254 85 191Q87 247 121 269M420 310Q464 254 427 191Q425 247 391 269"/><path d="M105 335l-28-12m47 38-31-5m50 32-29 2m276-55 28-12m-47 38 31-5m-50 32 29 2"/></g>
+<g fill="url(#s)" stroke="#080b10" stroke-width="4"><path d="M256 84l19 33-10 166h-18l-10-166z"/><path d="M228 115h56l-8 15h-40z"/><path d="M249 283h14l-7 58z"/><path d="M248 70h16v16h-16z"/><path d="M83 205l120 30-28 15-92-27zM429 205l-120 30 28 15 92-27z"/><path d="M98 246l91 19-25 13-65-13zM414 246l-91 19 25 13 65-13z"/></g>
+<path d="M90 350h332" stroke="#c5ccd3" stroke-width="4"/><text x="256" y="188" text-anchor="middle" fill="#e5e9ed" font-family="Arial,sans-serif" font-size="22" letter-spacing="7">FONDATION S.C.P.</text>
+<text x="256" y="405" text-anchor="middle" fill="url(#s)" font-family="Arial,sans-serif" font-size="58" font-weight="800" letter-spacing="7">ZÉNITH</text><text x="256" y="439" text-anchor="middle" fill="#c1c8cf" font-family="Arial,sans-serif" font-size="17" letter-spacing="5">ESCOUADE SPÉCIALE</text>
+<path d="M225 462l31-18 31 18-31 18z" fill="#b9c1c9"/><text x="256" y="493" text-anchor="middle" fill="#9ea8b2" font-family="Arial,sans-serif" font-size="10" letter-spacing="2">AUTORITÉ • EXÉCUTION • INTÉGRITÉ</text></svg>
