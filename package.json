@@ -1,1 +1,1 @@
-{"name":"zenith-discord-bridge","version":"1.0.0","private":true,"type":"module","scripts":{"start":"node bot/index.js"},"engines":{"node":">=20"},"dependencies":{"cors":"^2.8.5","discord.js":"^14.19.3","dotenv":"^16.4.7","express":"^4.21.2"}}
+{"name":"zenith-discord-bot","version":"1.0.0","private":true,"type":"module","scripts":{"start":"node bot/index.js"},"engines":{"node":">=20"},"dependencies":{"cors":"^2.8.5","discord.js":"^14.19.3","dotenv":"^16.4.7","express":"^4.21.2"}}
