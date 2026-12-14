@@ -73,11 +73,26 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '20kb' }));
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
-  .split(',').map(value => value.trim()).filter(Boolean);
+// Autorise le portail GitHub Pages même si une ancienne valeur incorrecte
+// (par exemple l'URL github.com du dépôt) est encore présente dans FadeHost.
+const allowedOrigins = new Set([
+  'https://murphy5646.github.io',
+  ...(process.env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean)
+]);
+app.get('/', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    service: 'ZÉNITH API',
+    site: 'Site-22',
+    apiReady: true,
+    botReady: client.isReady(),
+    status: client.isReady() ? 'online' : 'bot-offline'
+  });
+});
+
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
     return callback(new Error('Origine non autorisée par CORS.'));
   },
   methods: ['GET', 'POST'],
