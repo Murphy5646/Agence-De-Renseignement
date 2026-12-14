@@ -53,6 +53,22 @@ const closeMandate = db.prepare(`
   WHERE reference = ? AND status <> 'CLOS'
 `);
 
+async function publishMandate(mandate) {
+  const channel = await client.channels.fetch(process.env.CALLS_CHANNEL_ID);
+  if (!channel?.isTextBased() || typeof channel.send !== 'function') throw new Error('Salon Discord invalide ou inaccessible.');
+  const embed = new EmbedBuilder().setColor(0x687887)
+    .setTitle('Nouveau mandat ZÉNITH · ' + mandate.reference)
+    .setDescription('Dossier fictif créé pour le jeu de rôle.')
+    .addFields(
+      { name: 'Intitulé', value: clean(mandate.title, 120) || 'Non renseigné' },
+      { name: 'Personne concernée (RP)', value: clean(mandate.subject, 120) || 'Non renseignée', inline: true },
+      { name: 'Émetteur', value: clean(mandate.issuer, 120) || 'Non renseigné', inline: true },
+      { name: 'Motif RP', value: clean(mandate.reason, 700) || 'Non renseigné' },
+      { name: 'Attribué à', value: clean(mandate.assignee, 120) || 'Non attribué' }
+    ).setTimestamp(new Date(mandate.created_at));
+  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+}
+
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const app = express();
 app.disable('x-powered-by');
@@ -70,7 +86,7 @@ app.use(cors({
 
 app.get('/api/status', (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ ok: true, botReady: client.isReady(), botName: client.user?.username || 'ZÉNITH BOT' });
+  res.json({ ok: true, apiReady: true, botReady: client.isReady(), botName: client.user?.username || 'ZÉNITH BOT' });
 });
 app.get('/api/mandates', (_req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -168,8 +184,15 @@ client.on(Events.InteractionCreate, async interaction => {
           issuer: clean(interaction.options.getString('emetteur'), 120),
           assignee: clean(interaction.options.getString('attribue-a'), 120)
         });
+        try {
+          await publishMandate(mandate);
+        } catch (error) {
+          console.error('Publication du mandat impossible :', error);
+          db.prepare('DELETE FROM mandates WHERE reference = ?').run(mandate.reference);
+          return interaction.reply({ ephemeral: true, content: 'Impossible de publier le mandat dans le salon configuré. Vérifie CALLS_CHANNEL_ID et les permissions du bot.' });
+        }
         return interaction.reply({
-          content: `Mandat RP **${mandate.reference}** publié dans le registre.\n**Objet :** ${mandate.title}\n**Personne :** ${mandate.subject}\n**Émetteur :** ${mandate.issuer}`,
+          content: `Mandat RP **${mandate.reference}** publié dans le salon et ajouté au registre.\\n**Objet :** ${mandate.title}\\n**Personne :** ${mandate.subject}\\n**Émetteur :** ${mandate.issuer}`,
           allowedMentions: { parse: [] }
         });
       }
@@ -220,11 +243,16 @@ client.on(Events.InteractionCreate, async interaction => {
 
 async function start() {
   const port = Number(process.env.PORT || process.env.SERVER_PORT || 3000);
-  await client.login(process.env.DISCORD_TOKEN);
-  const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
-  await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), { body: commands });
   app.listen(port, '0.0.0.0', () => console.log('API ZÉNITH démarrée sur le port ' + port));
-  console.log('Bot connecté et commandes enregistrées.');
+  await client.login(process.env.DISCORD_TOKEN);
+  console.log('Bot Discord connecté.');
+  try {
+    const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+    await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), { body: commands });
+    console.log('Commandes slash enregistrées.');
+  } catch (error) {
+    console.error('Le bot est connecté, mais la mise à jour des commandes slash a échoué :', error);
+  }
 }
 start().catch(error => {
   console.error('Démarrage impossible :', error);
