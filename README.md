@@ -26,7 +26,7 @@ npm start
 
 Héberger le bot/API sur un hébergeur Node.js qui conserve un processus actif et un disque persistant. Configurer les variables de `.env.example` dans le tableau de bord de l'hébergeur. Définir `DATABASE_PATH` dans le répertoire persistant : sans disque persistant, les données peuvent être perdues au redémarrage. Dans FadeHost, régler `ALLOWED_ORIGINS` exactement sur `https://murphy5646.github.io` (pas l'adresse github.com du dépôt, pas de chemin `/Agence-De-Renseignement/`, et pas de slash final). Le navigateur envoie uniquement l'origine `https://murphy5646.github.io` pour le site GitHub Pages du dépôt Escouade-Zenith.
 
-Pour GitHub Pages : Settings → Pages → Deploy from a branch → main → /docs. Après déploiement de l'API, ouvrir `docs/config.js` et remplacer la valeur vide de `window.ZENITH_API_URL` par l'URL HTTPS publique du serveur. Pour tester la version servie à la racine du dépôt, modifier également `config.js`. Les deux fichiers HTML sont maintenus à jour.
+Pour GitHub Pages : Settings → Pages → Deploy from a branch → main → /docs. Après déploiement de l'API, ouvrir `docs/config.js` et remplacer la valeur vide de `window.ZENITH_API_URL` par l'URL HTTPS publique du serveur. Les deux fichiers de configuration (`docs/config.js` et `config.js`) pointent sur l'API FadeHost. Les deux fichiers HTML sont maintenus à jour.
 
 ## Sécurité
 
