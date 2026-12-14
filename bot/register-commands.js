@@ -1,0 +1,9 @@
+import 'dotenv/config';
+import {REST,Routes,SlashCommandBuilder,PermissionFlagsBits} from 'discord.js';
+if(!process.env.DISCORD_TOKEN||!process.env.CLIENT_ID||!process.env.GUILD_ID)throw new Error('DISCORD_TOKEN, CLIENT_ID et GUILD_ID requis');
+const commands=[
+new SlashCommandBuilder().setName('mandat-creer').setDescription('Créer un mandat RP ZÉNITH').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addStringOption(o=>o.setName('titre').setDescription('Intitulé').setRequired(true).setMaxLength(120)).addStringOption(o=>o.setName('personne').setDescription('Personne concernée').setRequired(true).setMaxLength(120)).addStringOption(o=>o.setName('motif').setDescription('Motif RP').setRequired(true).setMaxLength(700)).addStringOption(o=>o.setName('emetteur').setDescription('Autorité émettrice').setRequired(true).setMaxLength(120)).addStringOption(o=>o.setName('attribue-a').setDescription('Membre chargé du dossier').setMaxLength(120)),
+new SlashCommandBuilder().setName('mandat-liste').setDescription('Afficher les derniers mandats RP'),
+new SlashCommandBuilder().setName('mandat-cloturer').setDescription('Clôturer un mandat RP').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addStringOption(o=>o.setName('reference').setDescription('Référence du mandat').setRequired(true).setMaxLength(20)),
+new SlashCommandBuilder().setName('zenith').setDescription('Commandes générales ZÉNITH').addSubcommand(s=>s.setName('statut').setDescription('Vérifier le bot')).addSubcommand(s=>s.setName('aide').setDescription('Afficher les commandes'))
+].map(c=>c.toJSON());const rest=new REST({version:'10'}).setToken(process.env.DISCORD_TOKEN);await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID,process.env.GUILD_ID),{body:commands});console.log('Commandes enregistrées.');
