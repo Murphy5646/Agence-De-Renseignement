@@ -6,9 +6,12 @@ import { Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilde
 const required=['DISCORD_TOKEN','CLIENT_ID','GUILD_ID','CALLS_CHANNEL_ID'];
 for(const key of required) if(!process.env[key]) console.error('Variable manquante : '+key);
 const app=express(); app.use(express.json({limit:'20kb'}));
-const origins=(process.env.ALLOWED_ORIGINS||'*').split(',').map(s=>s.trim());
-app.use(cors({origin:(origin,cb)=>cb(null,!origin||origins.includes('*')||origins.includes(origin))}));
+const origins=(process.env.ALLOWED_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean);
+app.use(cors({origin:(origin,cb)=>cb(null,!origin||origins.includes(origin))}));
 const client=new Client({intents:[GatewayIntentBits.Guilds]});
+// Le site et l'API sont servis depuis le même hébergement pour éviter les blocages HTTPS/CORS.
+app.get('/',(req,res)=>res.sendFile(process.cwd()+'/index.html'));
+app.get('/ar-embleme.svg',(req,res)=>res.sendFile(process.cwd()+'/ar-embleme.svg'));
 let sequence=0;
 const clean=(v,n=700)=>String(v||'').trim().slice(0,n);
 app.get('/api/status',(req,res)=>res.json({ok:true,botReady:client.isReady(),botName:client.user?.username||'ZÉNITH BOT'}));
@@ -50,5 +53,5 @@ client.on(Events.InteractionCreate,async interaction=>{
  }catch(e){console.error(e);if(interaction.isRepliable()&&!interaction.replied)await interaction.reply({ephemeral:true,content:'Une erreur est survenue.'}).catch(()=>{})}
 });
 const commands=[new SlashCommandBuilder().setName('zenith').setDescription('Commandes du système ZÉNITH').addSubcommand(s=>s.setName('statut').setDescription('Vérifier le statut du bot')).addSubcommand(s=>s.setName('aide').setDescription('Afficher l’aide du système'))].map(c=>c.toJSON());
-async function start(){await client.login(process.env.DISCORD_TOKEN);const rest=new REST({version:'10'}).setToken(process.env.DISCORD_TOKEN);await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID,process.env.GUILD_ID),{body:commands});const port=process.env.PORT||3000;app.listen(port,()=>console.log('API ZÉNITH sur '+port))}
+async function start(){await client.login(process.env.DISCORD_TOKEN);const rest=new REST({version:'10'}).setToken(process.env.DISCORD_TOKEN);await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID,process.env.GUILD_ID),{body:commands});const port=process.env.SERVER_PORT||process.env.PORT||3000;app.listen(port,'0.0.0.0',()=>console.log('Site et API ZÉNITH disponibles sur le port '+port))}
 start().catch(e=>{console.error(e);process.exit(1)});
