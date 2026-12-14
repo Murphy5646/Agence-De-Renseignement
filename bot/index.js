@@ -9,7 +9,7 @@ const app=express(); app.use(express.json({limit:'20kb'}));
 const origins=(process.env.ALLOWED_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean);
 app.use(cors({origin:(origin,cb)=>cb(null,!origin||origins.includes(origin))}));
 const client=new Client({intents:[GatewayIntentBits.Guilds]});
-// Le site et l'API sont servis depuis le même hébergement pour éviter les blocages HTTPS/CORS.
+// Le bot reste connecté à Discord. L'adresse web publique FadeHost sert l'API et peut se réveiller à la première visite.
 app.get('/',(req,res)=>res.sendFile(process.cwd()+'/index.html'));
 app.get('/ar-embleme.svg',(req,res)=>res.sendFile(process.cwd()+'/ar-embleme.svg'));
 let sequence=0;
