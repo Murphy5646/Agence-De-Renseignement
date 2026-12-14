@@ -2,134 +2,74 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import Database from "better-sqlite3";
-import { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder } from "discord.js";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
+import {Client,GatewayIntentBits,REST,Routes,SlashCommandBuilder,EmbedBuilder} from "discord.js";
 
-const required = ["DISCORD_TOKEN","CLIENT_ID","GUILD_ID"];
-for (const key of required) if (!process.env[key]) throw new Error(`Variable d'environnement manquante : ${key}`);
-const PORT = Number(process.env.PORT || process.env.SERVER_PORT || 3000);
-const DB_PATH = process.env.DATABASE_PATH || "./data/zenith.sqlite";
-fs.mkdirSync(path.dirname(path.resolve(DB_PATH)), {recursive:true});
-const db = new Database(DB_PATH);
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
-
-// Nettoyage unique des anciennes tables de la version précédente.
-db.exec("CREATE TABLE IF NOT EXISTS system_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-const resetDone = db.prepare("SELECT value FROM system_meta WHERE key = ?").get("fresh_start_v2");
-if (!resetDone) {
-  db.exec("DROP TABLE IF EXISTS mandates; DROP TABLE IF EXISTS reports; DROP TABLE IF EXISTS dossiers; DROP TABLE IF EXISTS zenith_reports;");
-  db.prepare("INSERT OR REPLACE INTO system_meta (key,value) VALUES (?,?)").run("fresh_start_v2", new Date().toISOString());
-}
+const required=["DISCORD_TOKEN","CLIENT_ID","GUILD_ID","CALLS_CHANNEL_ID","DISCORD_CLIENT_SECRET","DISCORD_REDIRECT_URI","SESSION_SECRET","O5_ROLE_ID","DGD_ROLE_ID","ADDGD_ROLE_ID"];
+for(const k of required) if(!process.env[k]) throw new Error(`Variable FadeHost manquante : ${k}`);
+if(process.env.SESSION_SECRET.length<32) throw new Error("SESSION_SECRET doit contenir au moins 32 caractères.");
+const PORT=Number(process.env.PORT||process.env.SERVER_PORT||3000), DB_PATH=process.env.DATABASE_PATH||"./data/zenith.sqlite";
+const ORIGINS=(process.env.ALLOWED_ORIGINS||"https://murphy5646.github.io").split(",").map(x=>x.trim()).filter(Boolean);
+const VIP_ROLES=[process.env.O5_ROLE_ID,process.env.DGD_ROLE_ID,process.env.ADDGD_ROLE_ID];
+fs.mkdirSync(path.dirname(path.resolve(DB_PATH)),{recursive:true});
+const db=new Database(DB_PATH); db.pragma("journal_mode=WAL"); db.pragma("foreign_keys=ON");
 db.exec(`
-CREATE TABLE IF NOT EXISTS dossiers (
- id INTEGER PRIMARY KEY AUTOINCREMENT, reference TEXT NOT NULL UNIQUE,
- title TEXT NOT NULL, person TEXT NOT NULL, reason TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'open', author_id TEXT NOT NULL,
- author_name TEXT NOT NULL, conclusion TEXT, created_at TEXT NOT NULL,
- closed_at TEXT
-);
-CREATE TABLE IF NOT EXISTS zenith_reports (
- id INTEGER PRIMARY KEY AUTOINCREMENT, reference TEXT NOT NULL UNIQUE,
- category TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
- author_id TEXT NOT NULL, author_name TEXT NOT NULL, created_at TEXT NOT NULL
-);
+CREATE TABLE IF NOT EXISTS dossiers(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT UNIQUE,title TEXT NOT NULL,person TEXT NOT NULL,reason TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',author_id TEXT NOT NULL,author_name TEXT NOT NULL,conclusion TEXT,created_at TEXT NOT NULL,closed_at TEXT);
+CREATE TABLE IF NOT EXISTS zenith_reports(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT UNIQUE,category TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,author_id TEXT NOT NULL,author_name TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS zenith_calls(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT UNIQUE,call_type TEXT NOT NULL,reason TEXT NOT NULL,location TEXT NOT NULL,details TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS web_sessions(token_hash TEXT PRIMARY KEY,discord_user_id TEXT NOT NULL,csrf_token TEXT NOT NULL,expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_states(state_hash TEXT PRIMARY KEY,expires_at INTEGER NOT NULL);
 `);
-const now = () => new Date().toISOString();
-const ref = (prefix) => prefix + "-" + new Date().toISOString().slice(2,10).replaceAll("-","") + "-" + crypto.randomBytes(2).toString("hex").toUpperCase();
-const client = new Client({intents:[GatewayIntentBits.Guilds]});
-const postChannel = async (embed) => {
-  const id = process.env.CALLS_CHANNEL_ID;
-  if (!id) return;
-  try { const channel = await client.channels.fetch(id); if (channel?.isTextBased()) await channel.send({embeds:[embed]}); }
-  catch (error) { console.error("Publication salon impossible :", error.message); }
-};
-const safe = (value, max=900) => String(value ?? "").trim().slice(0,max);
-const commands = [
- new SlashCommandBuilder().setName("zenith").setDescription("Commandes générales de l'Escouade ZÉNITH")
-  .addSubcommand(s=>s.setName("aide").setDescription("Afficher les commandes disponibles"))
-  .addSubcommand(s=>s.setName("statut").setDescription("Consulter l'état du bot")),
- new SlashCommandBuilder().setName("dossier").setDescription("Gestion du registre des dossiers")
-  .addSubcommand(s=>s.setName("creer").setDescription("Ouvrir un nouveau dossier").addStringOption(o=>o.setName("titre").setDescription("Intitulé du dossier").setRequired(true).setMaxLength(100)).addStringOption(o=>o.setName("personne").setDescription("Personne ou service concerné").setRequired(true).setMaxLength(80)).addStringOption(o=>o.setName("motif").setDescription("Motif fictif du dossier").setRequired(true).setMaxLength(900)))
-  .addSubcommand(s=>s.setName("liste").setDescription("Afficher les derniers dossiers"))
-  .addSubcommand(s=>s.setName("consulter").setDescription("Consulter un dossier").addStringOption(o=>o.setName("reference").setDescription("Référence du dossier").setRequired(true)))
-  .addSubcommand(s=>s.setName("cloturer").setDescription("Clôturer un dossier").addStringOption(o=>o.setName("reference").setDescription("Référence du dossier").setRequired(true)).addStringOption(o=>o.setName("conclusion").setDescription("Conclusion de clôture").setRequired(true).setMaxLength(900))),
- new SlashCommandBuilder().setName("rapport").setDescription("Gestion des rapports d'activité")
-  .addSubcommand(s=>s.setName("creer").setDescription("Enregistrer un rapport").addStringOption(o=>o.setName("categorie").setDescription("Catégorie du rapport").setRequired(true).addChoices({name:"Intervention",value:"intervention"},{name:"Observation",value:"observation"},{name:"Incident",value:"incident"},{name:"Administratif",value:"administratif"})).addStringOption(o=>o.setName("titre").setDescription("Intitulé du rapport").setRequired(true).setMaxLength(100)).addStringOption(o=>o.setName("description").setDescription("Contenu fictif du rapport").setRequired(true).setMaxLength(900)))
-  .addSubcommand(s=>s.setName("liste").setDescription("Afficher les derniers rapports"))
-].map(c=>c.toJSON());
-const rest = new REST({version:"10"}).setToken(process.env.DISCORD_TOKEN);
+const now=()=>new Date().toISOString(), clean=(v,n=900)=>String(v??"").trim().replace(/[\u0000-\u001f\u007f]/g," ").slice(0,n);
+const hash=v=>crypto.createHash("sha256").update(v).digest("hex"), token=()=>crypto.randomBytes(32).toString("base64url");
+const ref=p=>p+"-"+new Date().toISOString().slice(2,10).replaceAll("-","")+"-"+crypto.randomBytes(3).toString("hex").toUpperCase();
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers]});
+async function publish(embed){const ch=await client.channels.fetch(process.env.CALLS_CHANNEL_ID);if(!ch?.isTextBased()||!ch.send)throw Error("Salon d'appels inaccessible.");await ch.send({embeds:[embed],allowedMentions:{parse:[]}});}
+async function isVip(id){const guild=await client.guilds.fetch(process.env.GUILD_ID);const member=await guild.members.fetch({user:id,force:true});return VIP_ROLES.some(r=>member.roles.cache.has(r));}
+const commands=[
+new SlashCommandBuilder().setName("zenith").setDescription("Service ZÉNITH").addSubcommand(s=>s.setName("aide").setDescription("Afficher l'aide")).addSubcommand(s=>s.setName("statut").setDescription("État du service")),
+new SlashCommandBuilder().setName("dossier").setDescription("Registre des dossiers").addSubcommand(s=>s.setName("creer").setDescription("Créer un dossier").addStringOption(o=>o.setName("titre").setDescription("Intitulé").setRequired(true).setMaxLength(100)).addStringOption(o=>o.setName("personne").setDescription("Personne ou service").setRequired(true).setMaxLength(80)).addStringOption(o=>o.setName("motif").setDescription("Motif RP").setRequired(true).setMaxLength(900))).addSubcommand(s=>s.setName("liste").setDescription("Lister les dossiers")).addSubcommand(s=>s.setName("consulter").setDescription("Consulter un dossier").addStringOption(o=>o.setName("reference").setDescription("Référence").setRequired(true))).addSubcommand(s=>s.setName("cloturer").setDescription("Clôturer un dossier").addStringOption(o=>o.setName("reference").setDescription("Référence").setRequired(true)).addStringOption(o=>o.setName("conclusion").setDescription("Conclusion").setRequired(true).setMaxLength(900))),
+new SlashCommandBuilder().setName("rapport").setDescription("Archives ZÉNITH").addSubcommand(s=>s.setName("creer").setDescription("Créer un rapport").addStringOption(o=>o.setName("categorie").setDescription("Catégorie").setRequired(true).addChoices({name:"Intervention",value:"intervention"},{name:"Observation",value:"observation"},{name:"Incident",value:"incident"},{name:"Administratif",value:"administratif"})).addStringOption(o=>o.setName("titre").setDescription("Intitulé").setRequired(true).setMaxLength(100)).addStringOption(o=>o.setName("description").setDescription("Compte rendu RP").setRequired(true).setMaxLength(900))).addSubcommand(s=>s.setName("liste").setDescription("Lister les rapports"))
+].map(x=>x.toJSON());
+const rest=new REST({version:"10"}).setToken(process.env.DISCORD_TOKEN);
 await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID,process.env.GUILD_ID),{body:commands});
-console.log("Commandes Discord enregistrées.");
-
-const insertDossier=db.prepare("INSERT INTO dossiers(reference,title,person,reason,author_id,author_name,created_at) VALUES(@reference,@title,@person,@reason,@author_id,@author_name,@created_at)");
-const insertReport=db.prepare("INSERT INTO zenith_reports(reference,category,title,description,author_id,author_name,created_at) VALUES(@reference,@category,@title,@description,@author_id,@author_name,@created_at)");
-const findDossier=db.prepare("SELECT * FROM dossiers WHERE reference=? COLLATE NOCASE");
-const listDossiers=db.prepare("SELECT reference,title,person,status,created_at FROM dossiers ORDER BY id DESC LIMIT 50");
-const listReports=db.prepare("SELECT reference,category,title,description,author_name AS author,created_at FROM zenith_reports ORDER BY id DESC LIMIT 50");
-const api=express();
-api.disable("x-powered-by");
-const origins=(process.env.ALLOWED_ORIGINS||"https://murphy5646.github.io").split(",").map(x=>x.trim()).filter(Boolean);
-api.use(cors({origin:(origin,cb)=>!origin||origins.includes(origin)?cb(null,true):cb(new Error("Origine non autorisée")),methods:["GET"]}));
-api.use(express.json({limit:"16kb"}));
-api.get("/",(_req,res)=>res.json({service:"ZÉNITH API",version:"2.0",status:"online"}));
-api.get("/api/status",(_req,res)=>res.json({service:"zenith-api",uptime:Math.floor(process.uptime()),bot:{ready:client.isReady(),tag:client.user?.tag||null},database:db.open,at:now()}));
-api.get("/api/dossiers",(_req,res)=>res.json({items:listDossiers.all()}));
-api.get("/api/dossiers/:reference",(req,res)=>{const d=findDossier.get(safe(req.params.reference,50));if(!d)return res.status(404).json({error:"Dossier introuvable"});res.json({item:d});});
-api.get("/api/rapports",(_req,res)=>res.json({items:listReports.all()}));
-api.use((err,_req,res,_next)=>{console.error(err.message);res.status(500).json({error:"Erreur interne"});});
-api.listen(PORT,"0.0.0.0",()=>console.log(`API ZÉNITH en écoute sur ${PORT}`));
-
-client.once("ready",()=>console.log(`Bot connecté : ${client.user.tag}`));
-client.on("interactionCreate",async interaction=>{
- if(!interaction.isChatInputCommand())return;
- const group=interaction.commandName, sub=interaction.options.getSubcommand();
- try {
-  if(group==="zenith"){
-   if(sub==="aide") return interaction.reply({ephemeral:true,embeds:[new EmbedBuilder().setColor(0x9eb3c5).setTitle("Aide — ZÉNITH").setDescription("**/zenith statut** — état du bot\n**/dossier creer** — ouvrir un dossier\n**/dossier liste** — consulter le registre\n**/dossier consulter** — afficher un dossier\n**/dossier cloturer** — clôturer un dossier\n**/rapport creer** — enregistrer un rapport\n**/rapport liste** — consulter les archives").setFooter({text:"Environnement fictif de jeu de rôle"})]});
-   return interaction.reply({ephemeral:true,embeds:[new EmbedBuilder().setColor(client.isReady()?0x75b99a:0xc9a66c).setTitle("État du système").addFields({name:"Bot",value:client.isReady()?"Connecté":"En attente",inline:true},{name:"Base",value:db.open?"Disponible":"Indisponible",inline:true},{name:"Latence",value:`${client.ws.ping} ms`,inline:true}).setTimestamp()]});
-  }
-  if(group==="dossier"&&sub==="creer"){
-   const data={reference:ref("ZN"),title:safe(interaction.options.getString("titre"),100),person:safe(interaction.options.getString("personne"),80),reason:safe(interaction.options.getString("motif"),900),author_id:interaction.user.id,author_name:interaction.user.username,created_at:now()};
-   insertDossier.run(data);
-   await postChannel(new EmbedBuilder().setColor(0x9eb3c5).setTitle("Nouveau dossier enregistré").addFields({name:"Référence",value:data.reference,inline:true},{name:"Intitulé",value:data.title,inline:true},{name:"Personne / service",value:data.person},{name:"Motif",value:data.reason}).setFooter({text:"ZÉNITH • Registre des dossiers"}).setTimestamp());
-   return interaction.reply({ephemeral:true,content:`Dossier **${data.reference}** créé et enregistré.`});
-  }
-  if(group==="dossier"&&sub==="liste"){
-   const rows=listDossiers.all().slice(0,12);
-   return interaction.reply({ephemeral:true,embeds:[new EmbedBuilder().setColor(0x9eb3c5).setTitle("Registre des dossiers").setDescription(rows.length?rows.map(d=>`**${d.reference}** — ${d.title} (${d.status==="open"?"Ouvert":"Clôturé"})`).join("\n"):"Aucun dossier enregistré.")]});
-  }
-  if(group==="dossier"&&sub==="consulter"){
-   const d=findDossier.get(safe(interaction.options.getString("reference"),50));
-   if(!d)return interaction.reply({ephemeral:true,content:"Aucun dossier ne correspond à cette référence."});
-   return interaction.reply({ephemeral:true,embeds:[new EmbedBuilder().setColor(0x9eb3c5).setTitle(d.title).addFields({name:"Référence",value:d.reference,inline:true},{name:"État",value:d.status==="open"?"Ouvert":"Clôturé",inline:true},{name:"Personne / service",value:d.person},{name:"Motif",value:d.reason},{name:"Créé par",value:d.author_name},{name:"Conclusion",value:d.conclusion||"Aucune"}).setTimestamp(new Date(d.created_at))]});
-  }
-  if(group==="dossier"&&sub==="cloturer"){
-   const reference=safe(interaction.options.getString("reference"),50), conclusion=safe(interaction.options.getString("conclusion"),900), d=findDossier.get(reference);
-   if(!d)return interaction.reply({ephemeral:true,content:"Aucun dossier ne correspond à cette référence."});
-   if(d.status==="closed")return interaction.reply({ephemeral:true,content:"Ce dossier est déjà clôturé."});
-   db.prepare("UPDATE dossiers SET status='closed',conclusion=?,closed_at=? WHERE reference=?").run(conclusion,now(),d.reference);
-   await postChannel(new EmbedBuilder().setColor(0x7d8b99).setTitle("Dossier clôturé").addFields({name:"Référence",value:d.reference,inline:true},{name:"Intitulé",value:d.title},{name:"Conclusion",value:conclusion}).setFooter({text:"ZÉNITH • Registre des dossiers"}).setTimestamp());
-   return interaction.reply({ephemeral:true,content:`Le dossier **${d.reference}** a été clôturé.`});
-  }
-  if(group==="rapport"&&sub==="creer"){
-   const data={reference:ref("RP"),category:interaction.options.getString("categorie"),title:safe(interaction.options.getString("titre"),100),description:safe(interaction.options.getString("description"),900),author_id:interaction.user.id,author_name:interaction.user.username,created_at:now()};
-   insertReport.run(data);
-   await postChannel(new EmbedBuilder().setColor(0x9eb3c5).setTitle("Nouveau rapport archivé").addFields({name:"Référence",value:data.reference,inline:true},{name:"Catégorie",value:data.category,inline:true},{name:"Intitulé",value:data.title},{name:"Compte rendu",value:data.description},{name:"Rédacteur",value:data.author_name}).setFooter({text:"ZÉNITH • Archives"}).setTimestamp());
-   return interaction.reply({ephemeral:true,content:`Rapport **${data.reference}** enregistré.`});
-  }
-  if(group==="rapport"&&sub==="liste"){
-   const rows=listReports.all().slice(0,12);
-   return interaction.reply({ephemeral:true,embeds:[new EmbedBuilder().setColor(0x9eb3c5).setTitle("Archives des rapports").setDescription(rows.length?rows.map(r=>`**${r.reference}** — ${r.title} (${r.category})`).join("\n"):"Aucun rapport enregistré.")]});
-  }
- } catch(error) {
-  console.error("Commande échouée :",error);
-  const payload={ephemeral:true,content:"Une erreur est survenue pendant le traitement. Réessayez ou contactez l'administrateur du serveur."};
-  if(interaction.replied||interaction.deferred) await interaction.followUp(payload).catch(()=>{}); else await interaction.reply(payload).catch(()=>{});
- }
-});
-process.on("SIGTERM",()=>{db.close();client.destroy();process.exit(0);});
-process.on("SIGINT",()=>{db.close();client.destroy();process.exit(0);});
-await client.login(process.env.DISCORD_TOKEN);
+const api=express();api.disable("x-powered-by");api.set("trust proxy",1);
+api.use(cors({origin(o,cb){if(!o||ORIGINS.includes(o))return cb(null,true);cb(new Error("Origine refusée"));},credentials:true,methods:["GET","POST","OPTIONS"],allowedHeaders:["Content-Type","X-Zenith-CSRF"]}));
+api.use(express.json({limit:"12kb"}));api.use((_q,r,n)=>{r.setHeader("Cache-Control","no-store");r.setHeader("X-Content-Type-Options","nosniff");r.setHeader("Referrer-Policy","no-referrer");n();});
+function cookie(q,k){const v=(q.headers.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(k+"="));return v?decodeURIComponent(v.slice(k.length+1)):null;}
+function setCookie(r,k,v,age){r.append("Set-Cookie",`${k}=${encodeURIComponent(v)}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${age}`);}
+function clearCookie(r,k){setCookie(r,k,"",0);}
+async function session(q,r,n){try{const t=cookie(q,"zenith_session");if(!t)return r.status(401).json({error:"Connexion requise."});const s=db.prepare("SELECT * FROM web_sessions WHERE token_hash=? AND expires_at>?").get(hash(t),Date.now());if(!s){clearCookie(r,"zenith_session");return r.status(401).json({error:"Session expirée."});}if(!(await isVip(s.discord_user_id))){db.prepare("DELETE FROM web_sessions WHERE token_hash=?").run(hash(t));clearCookie(r,"zenith_session");return r.status(403).json({error:"Rôle non autorisé."});}q.webSession=s;n();}catch(e){console.error("Contrôle VIP:",e.message);r.status(503).json({error:"Vérification des droits indisponible."});}}
+function csrf(q,r,n){if(q.headers["x-zenith-csrf"]!==q.webSession?.csrf_token)return r.status(403).json({error:"Contrôle CSRF refusé."});n();}
+api.get("/",(_q,r)=>r.json({service:"ZÉNITH API",version:"3.1.0",status:"online"}));
+api.get("/health",(_q,r)=>r.json({status:"online",bot:client.isReady(),database:db.open}));
+api.get("/auth/discord",(q,r)=>{const s=token();db.prepare("INSERT INTO oauth_states VALUES(?,?)").run(hash(s),Date.now()+300000);setCookie(r,"zenith_oauth_state",s,300);const p=new URLSearchParams({client_id:process.env.CLIENT_ID,redirect_uri:process.env.DISCORD_REDIRECT_URI,response_type:"code",scope:"identify",state:s});r.redirect("https://discord.com/oauth2/authorize?"+p);});
+api.get("/auth/callback",async(q,r)=>{const {code,state,error}=q.query, saved=cookie(q,"zenith_oauth_state");clearCookie(r,"zenith_oauth_state");if(error||!code||!state||!saved||state!==saved)return r.status(400).send("Connexion annulée ou invalide.");const st=db.prepare("SELECT * FROM oauth_states WHERE state_hash=? AND expires_at>?").get(hash(String(state)),Date.now());db.prepare("DELETE FROM oauth_states WHERE state_hash=?").run(hash(String(state)));if(!st)return r.status(400).send("Demande de connexion expirée.");try{const tr=await fetch("https://discord.com/api/oauth2/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:process.env.CLIENT_ID,client_secret:process.env.DISCORD_CLIENT_SECRET,grant_type:"authorization_code",code:String(code),redirect_uri:process.env.DISCORD_REDIRECT_URI})});if(!tr.ok)throw Error("OAuth token refusé");const td=await tr.json(),ur=await fetch("https://discord.com/api/users/@me",{headers:{Authorization:"Bearer "+td.access_token}});if(!ur.ok)throw Error("Identité Discord indisponible");const u=await ur.json();if(!(await isVip(u.id)))return r.status(403).send("Accès refusé : rôle Conseil O5, DGD ou ADDGD requis.");const t=token(),c=token(),exp=Date.now()+28800000;db.prepare("INSERT INTO web_sessions VALUES(?,?,?,?)").run(hash(t),u.id,c,exp);setCookie(r,"zenith_session",t,28800);r.redirect(ORIGINS[0]);}catch(e){console.error("OAuth:",e.message);r.status(502).send("Connexion impossible. Réessayez plus tard.");}});
+api.get("/api/me",session,(q,r)=>r.json({authenticated:true,csrfToken:q.webSession.csrf_token}));
+api.post("/auth/logout",session,csrf,(q,r)=>{db.prepare("DELETE FROM web_sessions WHERE token_hash=?").run(hash(cookie(q,"zenith_session")));clearCookie(r,"zenith_session");r.json({ok:true});});
+const addCall=db.prepare("INSERT INTO zenith_calls(reference,call_type,reason,location,details,status,created_at) VALUES(@reference,@call_type,@reason,@location,@details,'transmis',@created_at)");
+api.post("/api/calls",session,csrf,async(q,r)=>{const d={reference:ref("ZN-APPEL"),call_type:clean(q.body?.type,20),reason:clean(q.body?.reason,300),location:clean(q.body?.location,120),details:clean(q.body?.details,700)||"Aucune précision.",created_at:now()};if(!["standard","prioritaire"].includes(d.call_type)||d.reason.length<5||!d.location)return r.status(400).json({error:"Type, motif et secteur sont obligatoires."});try{const e=new EmbedBuilder().setColor(d.call_type==="prioritaire"?0x9b7777:0x92999f).setTitle(d.call_type==="prioritaire"?"APPEL ZÉNITH — PRIORITAIRE":"APPEL ZÉNITH").setDescription("Un appel institutionnel a été transmis depuis le portail sécurisé.").addFields({name:"Référence",value:d.reference,inline:true},{name:"Nature",value:d.call_type==="prioritaire"?"Prioritaire":"Standard",inline:true},{name:"Secteur / lieu RP",value:d.location},{name:"Motif",value:d.reason},{name:"Informations complémentaires",value:d.details}).setFooter({text:"ZÉNITH • Identité de l'autorité appelante non communiquée"}).setTimestamp(new Date(d.created_at));await publish(e);addCall.run(d);r.status(201).json({ok:true,reference:d.reference});}catch(e){console.error("Appel:",e.message);r.status(503).json({error:"Le salon de transmission est indisponible. Aucun appel n'a été confirmé."});}});
+const addD=db.prepare("INSERT INTO dossiers(reference,title,person,reason,author_id,author_name,created_at) VALUES(@reference,@title,@person,@reason,@author_id,@author_name,@created_at)");
+const addR=db.prepare("INSERT INTO zenith_reports(reference,category,title,description,author_id,author_name,created_at) VALUES(@reference,@category,@title,@description,@author_id,@author_name,@created_at)");
+const findD=db.prepare("SELECT * FROM dossiers WHERE reference=? COLLATE NOCASE");
+api.get("/api/status",(_q,r)=>r.json({service:"zenith-api",uptime:Math.floor(process.uptime()),bot:client.isReady(),database:db.open,at:now()}));
+api.get("/api/dossiers",session,(_q,r)=>r.json({items:db.prepare("SELECT reference,title,person,status,created_at FROM dossiers ORDER BY id DESC LIMIT 50").all()}));
+api.get("/api/dossiers/:reference",session,(q,r)=>{const d=findD.get(clean(q.params.reference,60));if(!d)return r.status(404).json({error:"Dossier introuvable."});r.json({item:d});});
+api.get("/api/rapports",session,(_q,r)=>r.json({items:db.prepare("SELECT reference,category,title,description,author_name AS author,created_at FROM zenith_reports ORDER BY id DESC LIMIT 50").all()}));
+api.use((e,_q,r,_n)=>{console.error("API:",e.message);r.status(500).json({error:"Erreur interne."});});
+const server=api.listen(PORT,"0.0.0.0",()=>console.log("API ZÉNITH en écoute sur "+PORT));
+client.once("ready",()=>console.log("Bot connecté : "+client.user.tag));
+client.on("interactionCreate",async i=>{if(!i.isChatInputCommand())return;const g=i.commandName,s=i.options.getSubcommand();try{
+if(g==="zenith"&&s==="aide")return i.reply({ephemeral:true,content:"/zenith statut · /dossier creer|liste|consulter|cloturer · /rapport creer|liste"});
+if(g==="zenith"&&s==="statut")return i.reply({ephemeral:true,embeds:[new EmbedBuilder().setColor(0x92999f).setTitle("État du système").addFields({name:"Bot",value:"Connecté",inline:true},{name:"Base",value:db.open?"Disponible":"Indisponible",inline:true},{name:"Latence",value:client.ws.ping+" ms",inline:true}).setTimestamp()]});
+if(g==="dossier"&&s==="creer"){const d={reference:ref("ZN-DOS"),title:clean(i.options.getString("titre"),100),person:clean(i.options.getString("personne"),80),reason:clean(i.options.getString("motif")),author_id:i.user.id,author_name:i.user.username,created_at:now()};addD.run(d);await publish(new EmbedBuilder().setColor(0x92999f).setTitle("Nouveau dossier enregistré").addFields({name:"Référence",value:d.reference,inline:true},{name:"Intitulé",value:d.title},{name:"Personne / service",value:d.person},{name:"Motif",value:d.reason}).setTimestamp());return i.reply({ephemeral:true,content:"Dossier "+d.reference+" enregistré."});}
+if(g==="dossier"&&s==="liste"){const a=db.prepare("SELECT reference,title,status FROM dossiers ORDER BY id DESC LIMIT 12").all();return i.reply({ephemeral:true,content:a.length?a.map(x=>x.reference+" — "+x.title+" ("+x.status+")").join("\n"):"Aucun dossier."});}
+if(g==="dossier"&&s==="consulter"){const d=findD.get(clean(i.options.getString("reference"),60));return i.reply({ephemeral:true,content:d?d.reference+" — "+d.title+"\nPersonne : "+d.person+"\nMotif : "+d.reason+"\nÉtat : "+d.status:"Dossier introuvable."});}
+if(g==="dossier"&&s==="cloturer"){const d=findD.get(clean(i.options.getString("reference"),60));if(!d)return i.reply({ephemeral:true,content:"Dossier introuvable."});if(d.status==="closed")return i.reply({ephemeral:true,content:"Dossier déjà clôturé."});const c=clean(i.options.getString("conclusion"));db.prepare("UPDATE dossiers SET status='closed',conclusion=?,closed_at=? WHERE reference=?").run(c,now(),d.reference);await publish(new EmbedBuilder().setColor(0x777f86).setTitle("Dossier clôturé").addFields({name:"Référence",value:d.reference},{name:"Conclusion",value:c}).setTimestamp());return i.reply({ephemeral:true,content:"Dossier "+d.reference+" clôturé."});}
+if(g==="rapport"&&s==="creer"){const d={reference:ref("ZN-RAP"),category:i.options.getString("categorie"),title:clean(i.options.getString("titre"),100),description:clean(i.options.getString("description")),author_id:i.user.id,author_name:i.user.username,created_at:now()};addR.run(d);await publish(new EmbedBuilder().setColor(0x92999f).setTitle("Rapport archivé").addFields({name:"Référence",value:d.reference},{name:"Catégorie",value:d.category},{name:"Titre",value:d.title},{name:"Compte rendu",value:d.description},{name:"Rédacteur",value:d.author_name}).setTimestamp());return i.reply({ephemeral:true,content:"Rapport "+d.reference+" enregistré."});}
+if(g==="rapport"&&s==="liste"){const a=db.prepare("SELECT reference,title,category FROM zenith_reports ORDER BY id DESC LIMIT 12").all();return i.reply({ephemeral:true,content:a.length?a.map(x=>x.reference+" — "+x.title+" ("+x.category+")").join("\n"):"Aucun rapport."});}
+}catch(e){console.error("Commande:",e);const p={ephemeral:true,content:"Erreur de traitement. Contactez l'administration."};if(i.replied||i.deferred)await i.followUp(p).catch(()=>{});else await i.reply(p).catch(()=>{});}});
+async function stop(){server.close();if(client.isReady())await client.destroy();db.close();process.exit(0);}
+process.on("SIGTERM",stop);process.on("SIGINT",stop);await client.login(process.env.DISCORD_TOKEN);
