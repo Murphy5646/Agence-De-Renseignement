@@ -1,11 +1,83 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a0d11"><title>ZÉNITH — Centre de commandement</title><link rel="stylesheet" href="style.css"><script src="config.js"></script></head>
-<body><div class="shell">
-<aside class="rail"><a class="brand" href="#"><span class="mark">Z</span><span><b>ZÉNITH</b><small>CENTRE DE COMMANDEMENT</small></span></a><div class="rail-label">ESPACE CENTRAL</div><nav id="nav"><button class="active" data-page="overview">Vue générale</button><button data-page="dossiers">Dossiers</button><button data-page="rapports">Rapports</button><button data-page="personnel">Personnel</button><button data-page="journal">Journal système</button></nav><div class="rail-bottom"><span class="live-dot" id="dot"></span><span id="apiLabel">Connexion en cours</span><small>ENVIRONNEMENT ROLEPLAY</small></div></aside>
-<main><header><div><span class="crumb">ZÉNITH / <b id="crumb">VUE GÉNÉRALE</b></span><h1 id="heading">Centre de commandement</h1></div><div class="head-right"><span id="clock">--:--:--</span><button class="outline" id="refresh">Actualiser</button></div></header>
-<section class="page show" id="overview"><div class="banner"><div><small>COMITÉ D'ÉTHIQUE · SITE-45</small><h2>ESPACE INSTITUTIONNEL ZÉNITH</h2><p>Plateforme centrale de suivi administratif et de coordination roleplay.</p></div><div class="banner-code">45<span>/</span>ZN</div></div><div class="metrics"><article><small>ÉTAT DU SERVICE</small><strong id="service">—</strong><span>API et bot Discord</span></article><article><small>DOSSIERS OUVERTS</small><strong id="open">0</strong><span>Suivi en cours</span></article><article><small>DOSSIERS TOTAL</small><strong id="total">0</strong><span>Registre central</span></article><article><small>RAPPORTS</small><strong id="reportsTotal">0</strong><span>Documents archivés</span></article></div><div class="grid"><article class="panel wide"><div class="panel-title"><div><small>FLUX CENTRAL</small><h3>Activité récente</h3></div><span class="subtle">Synchronisation API</span></div><div id="activity" class="rows"><div class="empty">Chargement…</div></div></article><article class="panel"><div class="panel-title"><div><small>ÉTAT DU SYSTÈME</small><h3>Services</h3></div></div><div class="service-row"><span>API centrale</span><b id="apiState">—</b></div><div class="service-row"><span>Bot Discord</span><b id="botState">—</b></div><div class="service-row"><span>Base de données</span><b id="dbState">—</b></div><p class="note">Toutes les données de cette plateforme sont fictives et réservées au jeu de rôle.</p></article></div></section>
-<section class="page" id="dossiers"><div class="toolbar"><div><small>REGISTRE 01</small><h2>Dossiers</h2></div><input id="searchDossiers" placeholder="Rechercher un dossier…"></div><div id="dossierList" class="cards"><div class="empty">Chargement…</div></div></section>
-<section class="page" id="rapports"><div class="toolbar"><div><small>ARCHIVES 02</small><h2>Rapports</h2></div><input id="searchRapports" placeholder="Rechercher un rapport…"></div><div id="rapportList" class="cards"><div class="empty">Chargement…</div></div></section>
-<section class="page" id="personnel"><div class="toolbar"><div><small>ORGANISATION 03</small><h2>Personnel</h2></div></div><div class="panel"><p>Les affectations individuelles sont gérées sur le serveur Discord. Aucun annuaire nominatif public n'est exposé par le portail.</p><div class="rank-grid" id="ranks"></div></div></section>
-<section class="page" id="journal"><div class="toolbar"><div><small>SURVEILLANCE 04</small><h2>Journal système</h2></div></div><div class="panel"><div id="logs" class="rows"><div class="empty">Aucun événement chargé.</div></div></div></section>
-<footer>FONDATION SCP · COMITÉ D'ÉTHIQUE · SITE-45 <span>PORTAIL ZÉNITH — ROLEPLAY</span></footer></main></div><script src="app.js"></script></body></html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d13">
+  <meta name="description" content="Portail institutionnel de l'Escouade ZÉNITH.">
+  <title>ZÉNITH — Portail opérationnel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview" aria-label="ZÉNITH accueil">
+        <span class="brand-mark">Z</span><span><b>ZÉNITH</b><small>UNITÉ SPÉCIALISÉE</small></span>
+      </a>
+      <div class="side-label">ESPACE DE TRAVAIL</div>
+      <nav class="nav" aria-label="Navigation principale">
+        <a class="nav-link active" href="#overview" data-view="overview"><span class="nav-icon">▦</span> Vue générale</a>
+        <a class="nav-link" href="#dossiers" data-view="dossiers"><span class="nav-icon">▤</span> Dossiers <i id="dossier-count">—</i></a>
+        <a class="nav-link" href="#reports" data-view="reports"><span class="nav-icon">≡</span> Rapports</a>
+        <a class="nav-link" href="#protocol" data-view="protocol"><span class="nav-icon">⌑</span> Référentiel</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="connection"><span class="pulse" id="connection-dot"></span><span><b id="connection-label">Vérification</b><small>PASSERELLE API</small></span></div>
+        <div class="side-foot">SYSTÈME ZN / BUILD 2.0</div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">PORTAIL / <span id="crumb">VUE GÉNÉRALE</span></div><h1 id="page-title">Centre de supervision</h1></div>
+        <div class="top-actions"><span class="clock" id="clock">--:--:--</span><a class="discord-link" href="https://discord.com/" target="_blank" rel="noreferrer">Ouvrir Discord ↗</a></div>
+      </header>
+      <section class="view active" id="view-overview">
+        <div class="hero">
+          <div><div class="tag"><span></span> INTERFACE INSTITUTIONNELLE</div><h2>La situation,<br><em>en un seul endroit.</em></h2><p>Suivi des dossiers, consultation des rapports et état des services de l'Escouade ZÉNITH.</p></div>
+          <div class="hero-stamp"><span>ZN</span><small>ESC. ZÉNITH<br>ACCÈS PUBLIC</small></div>
+        </div>
+        <div class="metrics">
+          <article class="metric"><span>DOSSIERS OUVERTS</span><strong id="metric-open">—</strong><small>En cours de traitement</small></article>
+          <article class="metric"><span>RAPPORTS ARCHIVÉS</span><strong id="metric-reports">—</strong><small>Entrées enregistrées</small></article>
+          <article class="metric"><span>DERNIÈRE ACTIVITÉ</span><strong class="metric-date" id="metric-last">—</strong><small>Dernière entrée connue</small></article>
+        </div>
+        <div class="section-head"><div><div class="eyebrow">MONITORING</div><h3>État des services</h3></div><button class="quiet-button" id="refresh">Actualiser ↻</button></div>
+        <div class="service-grid">
+          <article class="service-card"><div class="service-top"><span>API ZÉNITH</span><b class="state" id="api-state">INCONNU</b></div><p>Interface de communication entre le portail et le bot.</p><div class="service-foot"><span>ENDPOINT</span><code>/api/status</code></div></article>
+          <article class="service-card"><div class="service-top"><span>BOT DISCORD</span><b class="state" id="bot-state">INCONNU</b></div><p>Réception des commandes et publication des entrées.</p><div class="service-foot"><span>PASSERELLE</span><code>DISCORD GATEWAY</code></div></article>
+          <article class="service-card"><div class="service-top"><span>BASE DE DONNÉES</span><b class="state" id="db-state">INCONNU</b></div><p>Stockage des dossiers et des rapports de l'unité.</p><div class="service-foot"><span>STOCKAGE</span><code>SQLITE</code></div></article>
+        </div>
+        <div class="section-head"><div><div class="eyebrow">FLUX RÉCENT</div><h3>Dernières entrées</h3></div><span class="subtle">Données publiques du serveur</span></div>
+        <div class="table-wrap"><table><thead><tr><th>RÉFÉRENCE</th><th>NATURE</th><th>OBJET</th><th>DATE</th><th>ÉTAT</th></tr></thead><tbody id="recent-rows"><tr><td colspan="5" class="empty">Connexion à la base de données…</td></tr></tbody></table></div>
+        <p class="notice">Portail de jeu de rôle fictif. N'y publiez aucune donnée personnelle, confidentielle ou réelle.</p>
+      </section>
+      <section class="view" id="view-dossiers">
+        <div class="section-head"><div><div class="eyebrow">REGISTRE CENTRAL</div><h3>Dossiers de suivi</h3><p class="section-desc">Consultation des dossiers enregistrés par le bot Discord.</p></div><button class="quiet-button" id="reload-dossiers">Recharger ↻</button></div>
+        <div class="toolbar"><input id="dossier-search" type="search" placeholder="Rechercher une référence, un titre…"><select id="dossier-filter"><option value="all">Tous les états</option><option value="open">Ouverts</option><option value="closed">Clôturés</option></select></div>
+        <div class="table-wrap"><table><thead><tr><th>RÉFÉRENCE</th><th>INTITULÉ</th><th>PERSONNE</th><th>OUVERTURE</th><th>ÉTAT</th></tr></thead><tbody id="dossier-rows"><tr><td colspan="5" class="empty">Chargement…</td></tr></tbody></table></div>
+      </section>
+      <section class="view" id="view-reports">
+        <div class="section-head"><div><div class="eyebrow">ARCHIVES</div><h3>Rapports d'activité</h3><p class="section-desc">Registre des rapports transmis à l'Escouade ZÉNITH.</p></div><button class="quiet-button" id="reload-reports">Recharger ↻</button></div>
+        <div class="toolbar"><input id="report-search" type="search" placeholder="Rechercher dans les rapports…"><select id="report-filter"><option value="all">Tous les types</option><option value="intervention">Intervention</option><option value="observation">Observation</option><option value="incident">Incident</option><option value="administratif">Administratif</option></select></div>
+        <div class="report-list" id="report-list"><div class="empty-card">Chargement des archives…</div></div>
+      </section>
+      <section class="view" id="view-protocol">
+        <div class="section-head"><div><div class="eyebrow">DOCUMENTATION</div><h3>Référentiel de l'unité</h3><p class="section-desc">Repères de fonctionnement du portail et du bot.</p></div></div>
+        <div class="protocol-grid">
+          <article class="protocol-card"><span class="protocol-no">01 / REGISTRE</span><h4>Dossiers</h4><p>Chaque dossier reçoit une référence unique. Son état est « ouvert » jusqu'à sa clôture par une commande dédiée.</p><code>/dossier creer</code><code>/dossier consulter</code><code>/dossier cloturer</code></article>
+          <article class="protocol-card"><span class="protocol-no">02 / ARCHIVES</span><h4>Rapports</h4><p>Les rapports sont classés par catégorie et conservés dans le registre. Une entrée ne doit contenir que des informations fictives adaptées au jeu de rôle.</p><code>/rapport creer</code><code>/rapport liste</code></article>
+          <article class="protocol-card"><span class="protocol-no">03 / ASSISTANCE</span><h4>Bot Discord</h4><p>Les commandes sont disponibles directement depuis le serveur Discord. Les entrées peuvent être publiées dans le salon configuré.</p><code>/zenith aide</code><code>/zenith statut</code></article>
+          <article class="protocol-card"><span class="protocol-no">04 / INTÉGRITÉ</span><h4>Données et accès</h4><p>Le portail est une vitrine de consultation. Ne partagez jamais de jeton, mot de passe, identifiant privé ou information réelle sur une personne.</p><code>API HTTPS</code><code>STOCKAGE SQLITE</code></article>
+        </div>
+      </section>
+      <footer class="footer"><span>© ZÉNITH — ENVIRONNEMENT FICTIF</span><span>PORTAIL OPÉRATIONNEL <b>●</b></span></footer>
+    </main>
+  </div>
+  <dialog id="detail-dialog"><form method="dialog"><button class="dialog-close" aria-label="Fermer">×</button></form><div id="detail-content"></div></dialog>
+</body>
+</html>
