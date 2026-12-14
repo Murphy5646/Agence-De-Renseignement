@@ -1,33 +1,28 @@
-# ZÉNITH — Bot Discord et portail institutionnel
+# ZÉNITH — Bot Discord et portail d'appels
+
+## Portail
+Le portail GitHub Pages propose exactement trois rubriques : Appels, Lore, Informations complémentaires.
+Aucune connexion ni authentification Discord n'est demandée. Le lien du portail est à distribuer uniquement aux membres du Conseil O5 / autorités O5 désignées.
+
+**Important :** un site sans connexion ne peut pas vérifier que la personne qui l'utilise est membre du Conseil O5. Toute personne qui obtient ou partage le lien peut transmettre un appel. Le lien non diffusé limite la visibilité, mais ne constitue pas un contrôle d'accès sécurisé.
 
 ## Fonctionnement
-- Le portail GitHub Pages contient uniquement trois rubriques : **Appels**, **Lore** et **Informations complémentaires**.
-- Les comptes portant les rôles Conseil O5, DGD ou ADDGD peuvent se connecter au portail et déclencher des appels.
-- Ces rôles donnent uniquement le droit d'utiliser le portail : ils ne donnent aucun accès aux salons Discord. Pour vérifier le rôle, le compte doit être membre du serveur ; il est possible de lui refuser la visibilité de tous les salons dans les permissions Discord.
-- Le bot publie l'appel dans le salon défini par CALLS_CHANNEL_ID sans transmettre le nom, le pseudonyme ou l'identifiant du demandeur.
+- Les autorités ouvrent le site et remplissent le formulaire d'appel.
+- Le bot transmet les informations dans le salon défini par CALLS_CHANNEL_ID.
+- Le message Discord ne contient pas le nom, le pseudonyme ou l'identifiant de la personne ayant rempli le formulaire.
 - Les commandes internes restent sur Discord : /zenith, /dossier, /rapport.
 
 ## Hébergement
-Site : GitHub Pages, branche main, dossier /docs. Bot/API : FadeHost, Node.js 20+, commande npm start.
+Site : GitHub Pages, branche main, dossier /docs.
+Bot/API : FadeHost, Node.js 20+, commande npm start.
 API : https://escouade-zenith.fadehost.app
 
 ## Variables FadeHost
-DISCORD_TOKEN, CLIENT_ID, DISCORD_CLIENT_SECRET, GUILD_ID, CALLS_CHANNEL_ID, DISCORD_REDIRECT_URI, SESSION_SECRET, O5_ROLE_ID, DGD_ROLE_ID, ADDGD_ROLE_ID, ALLOWED_ORIGINS, PORT, DATABASE_PATH.
-Ne jamais publier DISCORD_TOKEN, DISCORD_CLIENT_SECRET ou SESSION_SECRET dans GitHub.
+DISCORD_TOKEN, CLIENT_ID, GUILD_ID, CALLS_CHANNEL_ID, ALLOWED_ORIGINS, PORT, DATABASE_PATH.
+Aucun secret OAuth2 ni identifiant de rôle VIP n'est nécessaire dans cette version.
 
-## Configuration Discord
-1. OAuth2 > Redirects : ajouter https://escouade-zenith.fadehost.app/auth/callback.
-2. Activer Server Members Intent pour que le bot vérifie les rôles.
-3. Attribuer les trois rôles VIP aux comptes autorisés.
-4. Refuser aux rôles VIP la permission View Channel sur les salons. Ne leur accorder aucun accès aux salons vocaux ou textuels.
-5. Autoriser le bot à voir et écrire dans le salon d'appels.
+## Discord
+Le bot doit avoir accès au salon de transmission et la permission d'y envoyer des messages et des embeds.
 
-## Commandes
-/zenith aide, /zenith statut
-/dossier creer, liste, consulter, cloturer
-/rapport creer, liste
-
-## Sécurité
-Sessions web hachées, expiration après huit heures, contrôle CSRF, revérification des rôles côté serveur. Les consultations des dossiers et rapports nécessitent une session autorisée. Les appels n'enregistrent pas l'identité du demandeur. La base SQLite n'est pas réinitialisée automatiquement.
-
-Projet fictif de jeu de rôle. Ne pas saisir de données personnelles réelles ni de secrets.
+## Confidentialité
+L'identité du demandeur du portail n'est pas demandée et n'est pas publiée dans Discord. Le service est destiné au jeu de rôle fictif. N'y saisissez aucune donnée personnelle réelle.
