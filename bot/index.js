@@ -199,6 +199,18 @@ app.post('/api/calls', async (req, res) => {
 });
 
 const commands = [
+  new SlashCommandBuilder().setName('appel-creer').setDescription('Créer un appel RP ZÉNITH')
+    .addStringOption(o => o.setName('autorite').setDescription('Autorité mandante').setRequired(true).addChoices(
+      { name: 'Conseil O5', value: 'Conseil O5' },
+      { name: 'Directeur général', value: 'Directeur général' },
+      { name: 'Directeur général adjoint (délégation)', value: 'Directeur général adjoint (délégation)' }))
+    .addStringOption(o => o.setName('priorite').setDescription('Priorité de la demande').setRequired(true).addChoices(
+      { name: 'Normale', value: 'Normale' }, { name: 'Haute', value: 'Haute' }, { name: 'Prioritaire', value: 'Prioritaire' }))
+    .addStringOption(o => o.setName('personne').setDescription('Personne concernée (RP)').setRequired(true).setMaxLength(80))
+    .addStringOption(o => o.setName('reference-origine').setDescription('Référence d’origine').setRequired(true).setMaxLength(50))
+    .addStringOption(o => o.setName('motif').setDescription('Motif RP').setRequired(true).setMaxLength(700))
+    .addStringOption(o => o.setName('secteur').setDescription('Installation ou secteur RP').setMaxLength(100)),
+  new SlashCommandBuilder().setName('appel-liste').setDescription('Afficher les appels RP ZÉNITH'),
   new SlashCommandBuilder().setName('mandat-creer').setDescription('Créer un mandat RP ZÉNITH')
     .addStringOption(o => o.setName('titre').setDescription('Intitulé RP').setRequired(true).setMaxLength(120))
     .addStringOption(o => o.setName('personne').setDescription('Personne concernée (RP)').setRequired(true).setMaxLength(120))
@@ -226,6 +238,50 @@ const commands = [
 client.on(Events.InteractionCreate, async interaction => {
   try {
     if (interaction.isChatInputCommand()) {
+      if (interaction.commandName === 'appel-creer') {
+        const issuer = interaction.options.getString('autorite');
+        const priority = interaction.options.getString('priorite');
+        const target = clean(interaction.options.getString('personne'), 80);
+        const originReference = clean(interaction.options.getString('reference-origine'), 50);
+        const reason = clean(interaction.options.getString('motif'), 700);
+        const location = clean(interaction.options.getString('secteur'), 100);
+        const mandate = createMandate({
+          title: 'Appel ZÉNITH — ' + originReference,
+          subject: target,
+          reason: reason + (location ? ' | Secteur RP : ' + location : ''),
+          issuer,
+          assignee: ''
+        });
+        try {
+          const channel = await client.channels.fetch(process.env.CALLS_CHANNEL_ID);
+          if (!channel?.isTextBased() || !channel.send) throw new Error('Salon Discord inaccessible.');
+          const embed = new EmbedBuilder().setColor(priority === 'Prioritaire' ? 0xb6bfc8 : priority === 'Haute' ? 0x8296aa : 0x566575)
+            .setTitle('Nouvel appel ZÉNITH · ' + mandate.reference)
+            .setDescription('Demande fictive destinée au jeu de rôle.')
+            .addFields(
+              { name: 'Autorité', value: issuer, inline: true },
+              { name: 'Priorité', value: priority, inline: true },
+              { name: 'Personne concernée (RP)', value: target },
+              { name: 'Référence d’origine', value: originReference },
+              { name: 'Motif RP', value: reason },
+              ...(location ? [{ name: 'Secteur RP', value: location }] : [])
+            ).setTimestamp();
+          await channel.send({ embeds: [embed], components: [new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('close:' + mandate.reference).setLabel('Clôturer le dossier').setStyle(ButtonStyle.Secondary)
+          )], allowedMentions: { parse: [] } });
+        } catch (error) {
+          console.error('Publication de l’appel impossible :', error);
+          db.prepare('DELETE FROM mandates WHERE reference = ?').run(mandate.reference);
+          return interaction.reply({ ephemeral: true, content: 'Impossible de publier l’appel dans le salon configuré. Vérifie les permissions du bot.' });
+        }
+        return interaction.reply({ ephemeral: true, content: `Appel RP **${mandate.reference}** créé et transmis au salon ZÉNITH.` });
+      }
+      if (interaction.commandName === 'appel-liste') {
+        const rows = allMandates.all().filter(m => m.title.startsWith('Appel ZÉNITH')).slice(0, 10);
+        return interaction.reply({ ephemeral: true, content: rows.length
+          ? rows.map(m => `**${m.reference}** — ${m.title} [${m.status}]`).join('\\n')
+          : 'Aucun appel RP enregistré.' });
+      }
       if (interaction.commandName === 'mandat-creer') {
         const mandate = createMandate({
           title: clean(interaction.options.getString('titre'), 120),
@@ -309,7 +365,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (interaction.commandName === 'zenith') {
         const answer = interaction.options.getSubcommand() === 'statut'
           ? (client.isReady() ? 'Bot opérationnel.' : 'Bot indisponible.')
-          : '/mandat-creer · /mandat-liste · /mandat-cloturer · /appel-cloturer · /rapport-creer · /rapport-liste · /zenith statut';
+          : '/appel-creer · /appel-liste · /appel-cloturer · /mandat-creer · /mandat-liste · /mandat-cloturer · /rapport-creer · /rapport-liste · /zenith statut';
         return interaction.reply({ ephemeral: true, content: answer });
       }
     }
