@@ -4,25 +4,229 @@ import cors from 'cors';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
-import {Client,GatewayIntentBits,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,REST,Routes,SlashCommandBuilder,Events,PermissionFlagsBits} from 'discord.js';
-const required=['DISCORD_TOKEN','CLIENT_ID','GUILD_ID','CALLS_CHANNEL_ID'];
-for(const k of required)if(!process.env[k]){console.error('Variable manquante : '+k);process.exit(1)}
-const file=process.env.DATABASE_PATH||'./data/zenith.sqlite';fs.mkdirSync(path.dirname(path.resolve(file)),{recursive:true});
-const db=new Database(file);db.pragma('journal_mode = WAL');db.exec(`CREATE TABLE IF NOT EXISTS mandates(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT UNIQUE,title TEXT,subject TEXT,reason TEXT,issuer TEXT,assignee TEXT DEFAULT '',status TEXT DEFAULT 'EN COURS',created_at TEXT,updated_at TEXT,closed_at TEXT DEFAULT '')`);
-const get=db.prepare('SELECT * FROM mandates WHERE reference=?'),all=db.prepare('SELECT * FROM mandates ORDER BY id DESC');
-function create(d){const n=db.prepare('SELECT COALESCE(MAX(id),0)+1 n FROM mandates').get().n,ref='ZEN-'+String(n).padStart(4,'0'),now=new Date().toISOString();db.prepare('INSERT INTO mandates(reference,title,subject,reason,issuer,assignee,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)').run(ref,d.title,d.subject,d.reason,d.issuer,d.assignee||'',now,now);return get.get(ref)}
-const app=express();app.use(express.json({limit:'20kb'}));const origins=(process.env.ALLOWED_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean);app.use(cors({origin:(o,cb)=>cb(null,!o||origins.includes(o))}));
-const client=new Client({intents:[GatewayIntentBits.Guilds]});const clean=(v,n=700)=>String(v||'').trim().slice(0,n);
-app.get('/',(_q,r)=>r.sendFile(path.resolve('index.html')));app.get('/ar-embleme.svg',(_q,r)=>r.sendFile(path.resolve('ar-embleme.svg')));
-app.get('/api/status',(_q,r)=>r.json({ok:true,botReady:client.isReady(),botName:client.user?.username||'ZÉNITH BOT'}));
-app.get('/api/mandates',(_q,r)=>{r.set('Cache-Control','no-store');r.json({mandates:all.all()})});
-app.get('/api/mandates/:ref',(q,r)=>{const m=get.get(clean(q.params.ref,20).toUpperCase());if(!m)return r.status(404).json({error:'Mandat introuvable'});r.json({mandate:m})});
-app.post('/api/calls',async(q,r)=>{const {issuer,priority,target,reference,reason,location}=q.body||{};if(!['Conseil O5','Directeur général','Directeur général adjoint (délégation)'].includes(issuer)||!['Normale','Haute','Prioritaire'].includes(priority)||!clean(target,80)||!clean(reference,50)||!clean(reason,700))return r.status(400).json({error:'Champs invalides ou manquants.'});try{const m=create({title:'Appel ZÉNITH — '+clean(reference,50),subject:clean(target,80),reason:clean(reason,700)+(location?' | Secteur : '+clean(location,100):''),issuer,assignee:''});const ch=await client.channels.fetch(process.env.CALLS_CHANNEL_ID);if(!ch?.isTextBased())throw Error('Salon invalide');const em=new EmbedBuilder().setColor(priority==='Prioritaire'?0xb6bfc8:priority==='Haute'?0x8296aa:0x566575).setTitle('Nouvel appel ZÉNITH · '+m.reference).addFields({name:'Autorité',value:issuer,inline:true},{name:'Priorité',value:priority,inline:true},{name:'Personne concernée',value:m.subject},{name:'Référence d’origine',value:clean(reference,50)},{name:'Motif',value:m.reason}).setTimestamp();await ch.send({embeds:[em],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('close:'+m.reference).setLabel('Clôturer').setStyle(ButtonStyle.Secondary))]});r.status(201).json({ok:true,callId:m.reference})}catch(e){console.error(e);r.status(503).json({error:'Transmission Discord impossible.'})}});
-const cmds=[
-new SlashCommandBuilder().setName('mandat-creer').setDescription('Créer un mandat RP ZÉNITH').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addStringOption(o=>o.setName('titre').setDescription('Intitulé').setRequired(true).setMaxLength(120)).addStringOption(o=>o.setName('personne').setDescription('Personne concernée').setRequired(true).setMaxLength(120)).addStringOption(o=>o.setName('motif').setDescription('Motif RP').setRequired(true).setMaxLength(700)).addStringOption(o=>o.setName('emetteur').setDescription('Autorité émettrice').setRequired(true).setMaxLength(120)).addStringOption(o=>o.setName('attribue-a').setDescription('Membre chargé du dossier').setMaxLength(120)),
-new SlashCommandBuilder().setName('mandat-liste').setDescription('Afficher les derniers mandats RP'),
-new SlashCommandBuilder().setName('mandat-cloturer').setDescription('Clôturer un mandat RP').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addStringOption(o=>o.setName('reference').setDescription('Référence ZEN-0001').setRequired(true).setMaxLength(20)),
-new SlashCommandBuilder().setName('zenith').setDescription('Commandes générales ZÉNITH').addSubcommand(s=>s.setName('statut').setDescription('Statut du bot')).addSubcommand(s=>s.setName('aide').setDescription('Liste des commandes'))].map(x=>x.toJSON());
-client.on(Events.InteractionCreate,async i=>{try{if(i.isChatInputCommand()){if(i.commandName==='mandat-creer'){const m=create({title:i.options.getString('titre'),subject:i.options.getString('personne'),reason:i.options.getString('motif'),issuer:i.options.getString('emetteur'),assignee:i.options.getString('attribue-a')||''});return i.reply({content:`Mandat **${m.reference}** publié dans le registre.\n**Objet :** ${m.title}\n**Personne :** ${m.subject}\n**Motif :** ${m.reason}\n**Émetteur :** ${m.issuer}\n**Attribué à :** ${m.assignee||'Non attribué'}`,allowedMentions:{parse:[]}})}if(i.commandName==='mandat-liste'){const rows=all.all().slice(0,10);return i.reply({ephemeral:true,content:rows.length?rows.map(m=>`**${m.reference}** — ${m.title} [${m.status}]`).join('\n'):'Aucun mandat.'})}if(i.commandName==='mandat-cloturer'){const ref=i.options.getString('reference').toUpperCase(),m=get.get(ref);if(!m)return i.reply({ephemeral:true,content:'Mandat introuvable.'});const now=new Date().toISOString();db.prepare("UPDATE mandates SET status='CLOS',updated_at=?,closed_at=? WHERE reference=?").run(now,now,ref);return i.reply({content:`Mandat **${ref}** clôturé. Le site sera actualisé.`})}if(i.commandName==='zenith')return i.reply({ephemeral:true,content:i.options.getSubcommand()==='statut'?(client.isReady()?'Bot opérationnel.':'Bot indisponible.'):'/mandat-creer · /mandat-liste · /mandat-cloturer · /zenith statut'})}if(i.isButton()&&i.customId.startsWith('close:')){const ref=i.customId.split(':')[1],m=get.get(ref);if(!m)return i.reply({ephemeral:true,content:'Mandat introuvable.'});const role=process.env.DISPATCH_ROLE_ID;if(role&&!i.member.roles?.cache?.has(role))return i.reply({ephemeral:true,content:'Rôle non autorisé.'});const now=new Date().toISOString();db.prepare("UPDATE mandates SET status='CLOS',updated_at=?,closed_at=? WHERE reference=?").run(now,now,ref);await i.message.edit({components:[]});return i.reply({ephemeral:true,content:ref+' clôturé.'})}}catch(e){console.error(e);if(i.isRepliable()&&!i.replied)await i.reply({ephemeral:true,content:'Erreur de traitement.'}).catch(()=>{})}});
-async function start(){const port=Number(process.env.SERVER_PORT||process.env.PORT||3000);app.listen(port,'0.0.0.0',()=>console.log('API ZÉNITH : '+port));await client.login(process.env.DISCORD_TOKEN);const rest=new REST({version:'10'}).setToken(process.env.DISCORD_TOKEN);await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID,process.env.GUILD_ID),{body:cmds});console.log('Commandes enregistrées')}
-start().catch(e=>{console.error(e);process.exit(1)});
+import {
+  Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder,
+  ButtonStyle, REST, Routes, SlashCommandBuilder, Events, PermissionFlagsBits
+} from 'discord.js';
+
+const required = ['DISCORD_TOKEN', 'CLIENT_ID', 'GUILD_ID', 'CALLS_CHANNEL_ID'];
+for (const key of required) {
+  if (!process.env[key]) throw new Error(`Variable d'environnement manquante : ${key}`);
+}
+
+const clean = (value, max = 700) => String(value ?? '').trim().slice(0, max);
+const dbPath = process.env.DATABASE_PATH || './data/zenith.sqlite';
+fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
+const db = new Database(dbPath);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS mandates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reference TEXT UNIQUE,
+    title TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    issuer TEXT NOT NULL,
+    assignee TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'EN COURS',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    closed_at TEXT NOT NULL DEFAULT ''
+  );
+`);
+
+const allMandates = db.prepare('SELECT * FROM mandates ORDER BY id DESC');
+const findMandate = db.prepare('SELECT * FROM mandates WHERE reference = ?');
+const createMandate = db.transaction((data) => {
+  const now = new Date().toISOString();
+  const result = db.prepare(`
+    INSERT INTO mandates (title, subject, reason, issuer, assignee, created_at, updated_at)
+    VALUES (@title, @subject, @reason, @issuer, @assignee, @now, @now)
+  `).run({ ...data, now });
+  const reference = 'ZEN-' + String(result.lastInsertRowid).padStart(4, '0');
+  db.prepare('UPDATE mandates SET reference = ? WHERE id = ?').run(reference, result.lastInsertRowid);
+  return findMandate.get(reference);
+});
+const closeMandate = db.prepare(`
+  UPDATE mandates SET status = 'CLOS', updated_at = ?, closed_at = ?
+  WHERE reference = ? AND status <> 'CLOS'
+`);
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '20kb' }));
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',').map(value => value.trim()).filter(Boolean);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origine non autorisée par CORS.'));
+  },
+  methods: ['GET', 'POST'],
+  allowedHeaders: ['Content-Type']
+}));
+
+app.get('/api/status', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, botReady: client.isReady(), botName: client.user?.username || 'ZÉNITH BOT' });
+});
+app.get('/api/mandates', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ mandates: allMandates.all() });
+});
+app.get('/api/mandates/:ref', (req, res) => {
+  const mandate = findMandate.get(clean(req.params.ref, 20).toUpperCase());
+  if (!mandate) return res.status(404).json({ error: 'Mandat introuvable.' });
+  res.json({ mandate });
+});
+
+app.post('/api/calls', async (req, res) => {
+  const body = req.body || {};
+  const issuer = clean(body.issuer, 80);
+  const priority = clean(body.priority, 20);
+  const target = clean(body.target, 80);
+  const originReference = clean(body.reference, 50);
+  const reason = clean(body.reason, 700);
+  const location = clean(body.location, 100);
+
+  if (!['Conseil O5', 'Directeur général', 'Directeur général adjoint (délégation)'].includes(issuer) ||
+      !['Normale', 'Haute', 'Prioritaire'].includes(priority) ||
+      !target || !originReference || !reason) {
+    return res.status(400).json({ error: 'Champs invalides ou manquants.' });
+  }
+  if (!client.isReady()) return res.status(503).json({ error: 'Le bot Discord est hors ligne.' });
+
+  let mandate;
+  try {
+    mandate = createMandate({
+      title: 'Appel ZÉNITH — ' + originReference,
+      subject: target,
+      reason: reason + (location ? ' | Secteur RP : ' + location : ''),
+      issuer,
+      assignee: ''
+    });
+    const channel = await client.channels.fetch(process.env.CALLS_CHANNEL_ID);
+    if (!channel?.isTextBased() || !channel.send) throw new Error('Salon Discord invalide ou inaccessible.');
+
+    const embed = new EmbedBuilder()
+      .setColor(priority === 'Prioritaire' ? 0xb6bfc8 : priority === 'Haute' ? 0x8296aa : 0x566575)
+      .setTitle('Nouvel appel ZÉNITH · ' + mandate.reference)
+      .setDescription('Demande fictive destinée au jeu de rôle.')
+      .addFields(
+        { name: 'Autorité', value: issuer, inline: true },
+        { name: 'Priorité', value: priority, inline: true },
+        { name: 'Personne concernée (RP)', value: target },
+        { name: 'Référence d’origine', value: originReference },
+        { name: 'Motif RP', value: reason },
+        ...(location ? [{ name: 'Secteur RP', value: location }] : [])
+      ).setTimestamp();
+
+    await channel.send({
+      embeds: [embed],
+      components: [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('close:' + mandate.reference)
+          .setLabel('Clôturer le dossier').setStyle(ButtonStyle.Secondary)
+      )],
+      allowedMentions: { parse: [] }
+    });
+    return res.status(201).json({ ok: true, callId: mandate.reference });
+  } catch (error) {
+    console.error('Échec de transmission :', error);
+    if (mandate) db.prepare('DELETE FROM mandates WHERE reference = ?').run(mandate.reference);
+    return res.status(503).json({ error: 'Transmission Discord impossible. Aucun appel n’a été conservé.' });
+  }
+});
+
+const commands = [
+  new SlashCommandBuilder().setName('mandat-creer').setDescription('Créer un mandat RP ZÉNITH')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption(o => o.setName('titre').setDescription('Intitulé RP').setRequired(true).setMaxLength(120))
+    .addStringOption(o => o.setName('personne').setDescription('Personne concernée (RP)').setRequired(true).setMaxLength(120))
+    .addStringOption(o => o.setName('motif').setDescription('Motif RP').setRequired(true).setMaxLength(700))
+    .addStringOption(o => o.setName('emetteur').setDescription('Autorité émettrice').setRequired(true).setMaxLength(120))
+    .addStringOption(o => o.setName('attribue-a').setDescription('Membre chargé du dossier').setMaxLength(120)),
+  new SlashCommandBuilder().setName('mandat-liste').setDescription('Afficher les derniers mandats RP')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName('mandat-cloturer').setDescription('Clôturer un mandat RP')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption(o => o.setName('reference').setDescription('Référence ZEN-0001').setRequired(true).setMaxLength(20)),
+  new SlashCommandBuilder().setName('zenith').setDescription('Commandes générales ZÉNITH')
+    .addSubcommand(s => s.setName('statut').setDescription('Statut du bot'))
+    .addSubcommand(s => s.setName('aide').setDescription('Liste des commandes'))
+].map(command => command.toJSON());
+
+client.on(Events.InteractionCreate, async interaction => {
+  try {
+    if (interaction.isChatInputCommand()) {
+      if (interaction.commandName === 'mandat-creer') {
+        const mandate = createMandate({
+          title: clean(interaction.options.getString('titre'), 120),
+          subject: clean(interaction.options.getString('personne'), 120),
+          reason: clean(interaction.options.getString('motif'), 700),
+          issuer: clean(interaction.options.getString('emetteur'), 120),
+          assignee: clean(interaction.options.getString('attribue-a'), 120)
+        });
+        return interaction.reply({
+          content: `Mandat RP **${mandate.reference}** publié dans le registre.\n**Objet :** ${mandate.title}\n**Personne :** ${mandate.subject}\n**Émetteur :** ${mandate.issuer}`,
+          allowedMentions: { parse: [] }
+        });
+      }
+      if (interaction.commandName === 'mandat-liste') {
+        const rows = allMandates.all().slice(0, 10);
+        return interaction.reply({
+          ephemeral: true,
+          content: rows.length ? rows.map(m => `**${m.reference}** — ${m.title} [${m.status}]`).join('\n') : 'Aucun mandat RP.'
+        });
+      }
+      if (interaction.commandName === 'mandat-cloturer') {
+        const reference = clean(interaction.options.getString('reference'), 20).toUpperCase();
+        const mandate = findMandate.get(reference);
+        if (!mandate) return interaction.reply({ ephemeral: true, content: 'Mandat introuvable.' });
+        if (mandate.status === 'CLOS') return interaction.reply({ ephemeral: true, content: 'Ce mandat est déjà clôturé.' });
+        const now = new Date().toISOString();
+        closeMandate.run(now, now, reference);
+        return interaction.reply({ content: `Mandat RP **${reference}** clôturé. Le registre est actualisé.` });
+      }
+      if (interaction.commandName === 'zenith') {
+        const answer = interaction.options.getSubcommand() === 'statut'
+          ? (client.isReady() ? 'Bot opérationnel.' : 'Bot indisponible.')
+          : '/mandat-creer · /mandat-liste · /mandat-cloturer · /zenith statut';
+        return interaction.reply({ ephemeral: true, content: answer });
+      }
+    }
+
+    if (interaction.isButton() && interaction.customId.startsWith('close:')) {
+      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+        return interaction.reply({ ephemeral: true, content: 'Permission Discord « Gérer le serveur » requise.' });
+      }
+      const reference = clean(interaction.customId.slice(6), 20).toUpperCase();
+      const mandate = findMandate.get(reference);
+      if (!mandate) return interaction.reply({ ephemeral: true, content: 'Mandat introuvable.' });
+      if (mandate.status === 'CLOS') return interaction.reply({ ephemeral: true, content: 'Ce mandat est déjà clôturé.' });
+      const now = new Date().toISOString();
+      closeMandate.run(now, now, reference);
+      await interaction.message.edit({ components: [] });
+      return interaction.reply({ ephemeral: true, content: reference + ' clôturé.' });
+    }
+  } catch (error) {
+    console.error('Erreur interaction Discord :', error);
+    if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+      await interaction.reply({ ephemeral: true, content: 'Une erreur est survenue pendant le traitement.' }).catch(() => {});
+    }
+  }
+});
+
+async function start() {
+  const port = Number(process.env.PORT || process.env.SERVER_PORT || 3000);
+  await client.login(process.env.DISCORD_TOKEN);
+  const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+  await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), { body: commands });
+  app.listen(port, '0.0.0.0', () => console.log('API ZÉNITH démarrée sur le port ' + port));
+  console.log('Bot connecté et commandes enregistrées.');
+}
+start().catch(error => {
+  console.error('Démarrage impossible :', error);
+  process.exit(1);
+});
