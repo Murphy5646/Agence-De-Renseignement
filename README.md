@@ -1,54 +1,33 @@
-# ZÉNITH — Portail et bot Discord
+# ZÉNITH — Bot Discord et portail institutionnel
 
-Refonte indépendante du portail GitHub Pages et du service Discord hébergé sur FadeHost.
+## Fonctionnement
+- Le portail GitHub Pages contient uniquement trois rubriques : **Appels**, **Lore** et **Informations complémentaires**.
+- Les comptes portant les rôles Conseil O5, DGD ou ADDGD peuvent se connecter au portail et déclencher des appels.
+- Ces rôles donnent uniquement le droit d'utiliser le portail : ils ne donnent aucun accès aux salons Discord. Pour vérifier le rôle, le compte doit être membre du serveur ; il est possible de lui refuser la visibilité de tous les salons dans les permissions Discord.
+- Le bot publie l'appel dans le salon défini par CALLS_CHANNEL_ID sans transmettre le nom, le pseudonyme ou l'identifiant du demandeur.
+- Les commandes internes restent sur Discord : /zenith, /dossier, /rapport.
 
-## Hébergement conservé
-
-- Site : GitHub Pages, dossier `docs/`, branche `main`.
-- Bot + API : FadeHost, commande de démarrage `npm start`.
-- API publique : `https://escouade-zenith.fadehost.app`.
+## Hébergement
+Site : GitHub Pages, branche main, dossier /docs. Bot/API : FadeHost, Node.js 20+, commande npm start.
+API : https://escouade-zenith.fadehost.app
 
 ## Variables FadeHost
+DISCORD_TOKEN, CLIENT_ID, DISCORD_CLIENT_SECRET, GUILD_ID, CALLS_CHANNEL_ID, DISCORD_REDIRECT_URI, SESSION_SECRET, O5_ROLE_ID, DGD_ROLE_ID, ADDGD_ROLE_ID, ALLOWED_ORIGINS, PORT, DATABASE_PATH.
+Ne jamais publier DISCORD_TOKEN, DISCORD_CLIENT_SECRET ou SESSION_SECRET dans GitHub.
 
-Conserver les variables déjà configurées :
+## Configuration Discord
+1. OAuth2 > Redirects : ajouter https://escouade-zenith.fadehost.app/auth/callback.
+2. Activer Server Members Intent pour que le bot vérifie les rôles.
+3. Attribuer les trois rôles VIP aux comptes autorisés.
+4. Refuser aux rôles VIP la permission View Channel sur les salons. Ne leur accorder aucun accès aux salons vocaux ou textuels.
+5. Autoriser le bot à voir et écrire dans le salon d'appels.
 
-- `DISCORD_TOKEN` : jeton du bot (secret).
-- `CLIENT_ID` : identifiant de l'application Discord.
-- `GUILD_ID` : identifiant du serveur Discord.
-- `CALLS_CHANNEL_ID` : identifiant du salon de publication.
-- `ALLOWED_ORIGINS` : origine GitHub Pages.
-- `DATABASE_PATH` : chemin de la base persistante.
-- `PORT` ou `SERVER_PORT` : port fourni par FadeHost.
+## Commandes
+/zenith aide, /zenith statut
+/dossier creer, liste, consulter, cloturer
+/rapport creer, liste
 
-Ne jamais publier le jeton Discord dans GitHub ou dans le site.
+## Sécurité
+Sessions web hachées, expiration après huit heures, contrôle CSRF, revérification des rôles côté serveur. Les consultations des dossiers et rapports nécessitent une session autorisée. Les appels n'enregistrent pas l'identité du demandeur. La base SQLite n'est pas réinitialisée automatiquement.
 
-## Commandes Discord
-
-- `/zenith aide`
-- `/zenith statut`
-- `/dossier creer`
-- `/dossier liste`
-- `/dossier consulter`
-- `/dossier cloturer`
-- `/rapport creer`
-- `/rapport liste`
-
-Les commandes sont enregistrées automatiquement au démarrage pour le serveur défini par `GUILD_ID`.
-
-## Données
-
-La base SQLite conserve les dossiers et les rapports. La migration de remise à zéro est exécutée une seule fois au premier lancement de cette version. Le dossier parent de `DATABASE_PATH` est créé automatiquement.
-
-## Mise en ligne
-
-1. Vérifier que FadeHost utilise Node.js 20 ou plus.
-2. Déployer le dépôt et lancer `npm install`, puis `npm start`.
-3. Vérifier les journaux FadeHost : commandes enregistrées, bot connecté et API en écoute.
-4. Dans GitHub, garder Pages sur `main` et le dossier `/docs`.
-5. Ouvrir le site et vérifier l'état de la passerelle.
-
-Le portail affiche les données du registre ; il ne remplace pas Discord pour la création des entrées.
-
-## Avertissement
-
-Projet fictif de jeu de rôle. Ne pas saisir de données personnelles, confidentielles ou relatives à des personnes réelles.
+Projet fictif de jeu de rôle. Ne pas saisir de données personnelles réelles ni de secrets.
