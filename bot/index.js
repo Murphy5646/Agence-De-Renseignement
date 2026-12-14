@@ -21,6 +21,15 @@ const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(`
+  CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reference TEXT UNIQUE,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    author TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS mandates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     reference TEXT UNIQUE,
@@ -37,6 +46,15 @@ db.exec(`
 `);
 
 const allMandates = db.prepare('SELECT * FROM mandates ORDER BY id DESC');
+const allReports = db.prepare('SELECT * FROM reports ORDER BY id DESC');
+const findReport = db.prepare('SELECT * FROM reports WHERE reference = ?');
+const createReport = db.transaction((data) => {
+  const now = new Date().toISOString();
+  const result = db.prepare('INSERT INTO reports (category, title, author, content, created_at) VALUES (@category, @title, @author, @content, @now)').run({ ...data, now });
+  const reference = 'RPT-' + String(result.lastInsertRowid).padStart(4, '0');
+  db.prepare('UPDATE reports SET reference = ? WHERE id = ?').run(reference, result.lastInsertRowid);
+  return findReport.get(reference);
+});
 const findMandate = db.prepare('SELECT * FROM mandates WHERE reference = ?');
 const createMandate = db.transaction((data) => {
   const now = new Date().toISOString();
@@ -107,6 +125,16 @@ app.get('/api/mandates', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ mandates: allMandates.all() });
 });
+app.get('/api/reports', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ reports: allReports.all() });
+});
+app.get('/api/reports/:ref', (req, res) => {
+  const report = findReport.get(clean(req.params.ref, 20).toUpperCase());
+  if (!report) return res.status(404).json({ error: 'Rapport introuvable.' });
+  res.json({ report });
+});
+
 app.get('/api/mandates/:ref', (req, res) => {
   const mandate = findMandate.get(clean(req.params.ref, 20).toUpperCase());
   if (!mandate) return res.status(404).json({ error: 'Mandat introuvable.' });
@@ -183,6 +211,19 @@ const commands = [
   new SlashCommandBuilder().setName('mandat-cloturer').setDescription('Clôturer un mandat RP')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption(o => o.setName('reference').setDescription('Référence ZEN-0001').setRequired(true).setMaxLength(20)),
+  new SlashCommandBuilder().setName('appel-cloturer').setDescription('Clôturer un appel RP ZÉNITH')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption(o => o.setName('reference').setDescription('Référence ZEN-0001').setRequired(true).setMaxLength(20)),
+  new SlashCommandBuilder().setName('rapport-creer').setDescription('Créer un rapport RP ZÉNITH')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption(o => o.setName('categorie').setDescription('Catégorie du rapport').setRequired(true).addChoices(
+      { name: 'Compte rendu', value: 'Compte rendu' }, { name: 'Incident RP', value: 'Incident RP' },
+      { name: 'Observation', value: 'Observation' }, { name: 'Administratif', value: 'Administratif' },
+      { name: 'Autre', value: 'Autre' }))
+    .addStringOption(o => o.setName('titre').setDescription('Titre du rapport').setRequired(true).setMaxLength(120))
+    .addStringOption(o => o.setName('contenu').setDescription('Contenu du rapport RP').setRequired(true).setMaxLength(1500)),
+  new SlashCommandBuilder().setName('rapport-liste').setDescription('Consulter les derniers rapports RP')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName('zenith').setDescription('Commandes générales ZÉNITH')
     .addSubcommand(s => s.setName('statut').setDescription('Statut du bot'))
     .addSubcommand(s => s.setName('aide').setDescription('Liste des commandes'))
@@ -227,10 +268,54 @@ client.on(Events.InteractionCreate, async interaction => {
         closeMandate.run(now, now, reference);
         return interaction.reply({ content: `Mandat RP **${reference}** clôturé. Le registre est actualisé.` });
       }
+      if (interaction.commandName === 'appel-cloturer') {
+        const reference = clean(interaction.options.getString('reference'), 20).toUpperCase();
+        const mandate = findMandate.get(reference);
+        if (!mandate || !mandate.title.startsWith('Appel ZÉNITH')) return interaction.reply({ ephemeral: true, content: 'Appel introuvable. Vérifie la référence.' });
+        if (mandate.status === 'CLOS') return interaction.reply({ ephemeral: true, content: 'Cet appel est déjà clôturé.' });
+        const now = new Date().toISOString();
+        closeMandate.run(now, now, reference);
+        return interaction.reply({ content: `Appel RP **${reference}** clôturé. Le registre est actualisé.` });
+      }
+      if (interaction.commandName === 'rapport-creer') {
+        const report = createReport({
+          category: interaction.options.getString('categorie'),
+          title: clean(interaction.options.getString('titre'), 120),
+          author: interaction.user.tag,
+          content: clean(interaction.options.getString('contenu'), 1500)
+        });
+        const channel = await client.channels.fetch(process.env.CALLS_CHANNEL_ID);
+        if (!channel?.isTextBased() || !channel.send) {
+          db.prepare('DELETE FROM reports WHERE reference = ?').run(report.reference);
+          return interaction.reply({ ephemeral: true, content: 'Salon de publication inaccessible. Rapport non conservé.' });
+        }
+        const embed = new EmbedBuilder().setColor(0x687887).setTitle('Rapport ZÉNITH · ' + report.reference)
+          .setDescription('Document fictif destiné au jeu de rôle.')
+          .addFields(
+            { name: 'Catégorie', value: report.category, inline: true },
+            { name: 'Auteur', value: report.author, inline: true },
+            { name: 'Titre', value: report.title },
+            { name: 'Compte rendu', value: report.content }
+          ).setTimestamp(new Date(report.created_at));
+        try {
+          await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+        } catch (error) {
+          db.prepare('DELETE FROM reports WHERE reference = ?').run(report.reference);
+          throw error;
+        }
+        return interaction.reply({ ephemeral: true, content: `Rapport **${report.reference}** créé, publié et archivé.` });
+      }
+      if (interaction.commandName === 'rapport-liste') {
+        const rows = allReports.all().slice(0, 10);
+        return interaction.reply({
+          ephemeral: true,
+          content: rows.length ? rows.map(r => `**${r.reference}** — ${r.title} (${r.category}) · ${r.author}`).join('\n') : 'Aucun rapport RP enregistré.'
+        });
+      }
       if (interaction.commandName === 'zenith') {
         const answer = interaction.options.getSubcommand() === 'statut'
           ? (client.isReady() ? 'Bot opérationnel.' : 'Bot indisponible.')
-          : '/mandat-creer · /mandat-liste · /mandat-cloturer · /zenith statut';
+          : '/mandat-creer · /mandat-liste · /mandat-cloturer · /appel-cloturer · /rapport-creer · /rapport-liste · /zenith statut';
         return interaction.reply({ ephemeral: true, content: answer });
       }
     }
