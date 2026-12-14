@@ -7,7 +7,6 @@ import path from 'node:path';
 import {
   Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder,
   ButtonStyle, REST, Routes, SlashCommandBuilder, Events, PermissionFlagsBits,
-  ModalBuilder, TextInputBuilder, TextInputStyle
 } from 'discord.js';
 
 const required = ['DISCORD_TOKEN', 'CLIENT_ID', 'GUILD_ID', 'CALLS_CHANNEL_ID'];
@@ -30,12 +29,6 @@ db.exec(`
     author TEXT NOT NULL,
     content TEXT NOT NULL,
     created_at TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS members (
-    user_id TEXT PRIMARY KEY,
-    grade TEXT NOT NULL,
-    updated_by TEXT NOT NULL,
-    updated_at TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS mandates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -108,7 +101,7 @@ app.get('/', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({
     service: 'ZÉNITH API',
-    site: 'Site-22',
+    site: 'Site-45',
     apiReady: true,
     botReady: client.isReady(),
     status: client.isReady() ? 'online' : 'bot-offline'
@@ -207,32 +200,25 @@ app.post('/api/calls', async (req, res) => {
 
 const commands = [
   new SlashCommandBuilder().setName('mandat-creer').setDescription('Créer un mandat RP ZÉNITH')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption(o => o.setName('titre').setDescription('Intitulé RP').setRequired(true).setMaxLength(120))
     .addStringOption(o => o.setName('personne').setDescription('Personne concernée (RP)').setRequired(true).setMaxLength(120))
     .addStringOption(o => o.setName('motif').setDescription('Motif RP').setRequired(true).setMaxLength(700))
     .addStringOption(o => o.setName('emetteur').setDescription('Autorité émettrice').setRequired(true).setMaxLength(120))
     .addStringOption(o => o.setName('attribue-a').setDescription('Membre chargé du dossier').setMaxLength(120)),
-  new SlashCommandBuilder().setName('mandat-liste').setDescription('Afficher les derniers mandats RP')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName('mandat-liste').setDescription('Afficher les derniers mandats RP'),
   new SlashCommandBuilder().setName('mandat-cloturer').setDescription('Clôturer un mandat RP')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption(o => o.setName('reference').setDescription('Référence ZEN-0001').setRequired(true).setMaxLength(20)),
   new SlashCommandBuilder().setName('appel-cloturer').setDescription('Clôturer un appel RP ZÉNITH')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption(o => o.setName('reference').setDescription('Référence ZEN-0001').setRequired(true).setMaxLength(20)),
   new SlashCommandBuilder().setName('rapport-creer').setDescription('Créer un rapport RP ZÉNITH')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption(o => o.setName('categorie').setDescription('Catégorie du rapport').setRequired(true).addChoices(
       { name: 'Compte rendu', value: 'Compte rendu' }, { name: 'Incident RP', value: 'Incident RP' },
       { name: 'Observation', value: 'Observation' }, { name: 'Administratif', value: 'Administratif' },
       { name: 'Autre', value: 'Autre' }))
     .addStringOption(o => o.setName('titre').setDescription('Titre du rapport').setRequired(true).setMaxLength(120))
     .addStringOption(o => o.setName('contenu').setDescription('Contenu du rapport RP').setRequired(true).setMaxLength(1500)),
-  new SlashCommandBuilder().setName('rapport-liste').setDescription('Consulter les derniers rapports RP')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName('rapport-liste').setDescription('Consulter les derniers rapports RP'),
   new SlashCommandBuilder().setName('zenith').setDescription('Commandes générales ZÉNITH')
-    .addSubcommand(s => s.setName('panel').setDescription('Ouvrir le centre de gestion administrateur'))
     .addSubcommand(s => s.setName('statut').setDescription('Statut du bot'))
     .addSubcommand(s => s.setName('aide').setDescription('Liste des commandes'))
 ].map(command => command.toJSON());
@@ -320,37 +306,7 @@ client.on(Events.InteractionCreate, async interaction => {
           content: rows.length ? rows.map(r => `**${r.reference}** — ${r.title} (${r.category}) · ${r.author}`).join('\n') : 'Aucun rapport RP enregistré.'
         });
       }
-      if (interaction.commandName === 'zenith' && interaction.options.getSubcommand() === 'panel') {
-        if (interaction.user.id !== '1321096321599410218') {
-          return interaction.reply({ ephemeral: true, content: 'Accès refusé. Ce centre de gestion est réservé à l’administrateur ZÉNITH.' });
-        }
-        const open = db.prepare("SELECT COUNT(*) AS n FROM mandates WHERE status <> 'CLOS'").get().n;
-        const total = db.prepare('SELECT COUNT(*) AS n FROM mandates').get().n;
-        const reports = db.prepare('SELECT COUNT(*) AS n FROM reports').get().n;
-        const embed = new EmbedBuilder().setColor(0x687887)
-          .setTitle('ZÉNITH · CENTRE DE GESTION')
-          .setDescription('**Panneau administrateur**\\nGestion centralisée des dossiers RP directement depuis Discord.')
-          .addFields(
-            { name: 'Appels / mandats ouverts', value: String(open), inline: true },
-            { name: 'Dossiers enregistrés', value: String(total), inline: true },
-            { name: 'Rapports archivés', value: String(reports), inline: true },
-            { name: 'Accès', value: 'Administrateur autorisé', inline: true },
-            { name: 'Hiérarchie', value: '19 grades militaires · sans spécialisation', inline: true }
-          ).setFooter({ text: 'ZÉNITH · Interface privée administrateur' }).setTimestamp();
-        const rows = [
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId('zpanel:calls').setLabel('Appels ouverts').setStyle(ButtonStyle.Secondary),
-            new ButtonBuilder().setCustomId('zpanel:mandates').setLabel('Mandats').setStyle(ButtonStyle.Secondary),
-            new ButtonBuilder().setCustomId('zpanel:reports').setLabel('Rapports').setStyle(ButtonStyle.Secondary)
-          ),
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId('zpanel:newreport').setLabel('Créer un rapport').setStyle(ButtonStyle.Primary),
-            new ButtonBuilder().setCustomId('zpanel:grade').setLabel('Attribuer un grade').setStyle(ButtonStyle.Secondary),
-            new ButtonBuilder().setCustomId('zpanel:refresh').setLabel('Actualiser').setStyle(ButtonStyle.Secondary)
-          )
-        ];
-        return interaction.reply({ ephemeral: true, embeds: [embed], components: rows });
-      }
+      if (interaction.commandName === 'zenith') {
         const answer = interaction.options.getSubcommand() === 'statut'
           ? (client.isReady() ? 'Bot opérationnel.' : 'Bot indisponible.')
           : '/mandat-creer · /mandat-liste · /mandat-cloturer · /appel-cloturer · /rapport-creer · /rapport-liste · /zenith statut';
@@ -358,111 +314,7 @@ client.on(Events.InteractionCreate, async interaction => {
       }
     }
 
-    if (interaction.isButton() && interaction.customId.startsWith('zpanel:')) {
-      if (interaction.user.id !== '1321096321599410218') {
-        return interaction.reply({ ephemeral: true, content: 'Accès refusé.' });
-      }
-      const action = interaction.customId.split(':')[1];
-      if (action === 'newreport') {
-        const modal = new ModalBuilder().setCustomId('zpanel:reportmodal').setTitle('Nouveau rapport ZÉNITH');
-        const category = new TextInputBuilder().setCustomId('category').setLabel('Catégorie').setStyle(TextInputStyle.Short).setMaxLength(40).setRequired(true).setPlaceholder('Compte rendu / Incident RP / Observation');
-        const title = new TextInputBuilder().setCustomId('title').setLabel('Titre du rapport').setStyle(TextInputStyle.Short).setMaxLength(120).setRequired(true);
-        const content = new TextInputBuilder().setCustomId('content').setLabel('Compte rendu RP').setStyle(TextInputStyle.Paragraph).setMaxLength(1500).setRequired(true);
-        modal.addComponents(
-          new ActionRowBuilder().addComponents(category),
-          new ActionRowBuilder().addComponents(title),
-          new ActionRowBuilder().addComponents(content)
-        );
-        return interaction.showModal(modal);
-      }
-      if (action === 'grade') {
-        const modal = new ModalBuilder().setCustomId('zpanel:grademodal').setTitle('Attribuer un grade');
-        const user = new TextInputBuilder().setCustomId('userid').setLabel('Identifiant Discord du membre').setStyle(TextInputStyle.Short).setMaxLength(25).setRequired(true);
-        const grade = new TextInputBuilder().setCustomId('grade').setLabel('Grade exact').setStyle(TextInputStyle.Short).setMaxLength(40).setRequired(true).setPlaceholder('Ex. Capitaine');
-        modal.addComponents(new ActionRowBuilder().addComponents(user), new ActionRowBuilder().addComponents(grade));
-        return interaction.showModal(modal);
-      }
-      if (action === 'refresh') {
-        const open = db.prepare("SELECT COUNT(*) AS n FROM mandates WHERE status <> 'CLOS'").get().n;
-        const total = db.prepare('SELECT COUNT(*) AS n FROM mandates').get().n;
-        const reports = db.prepare('SELECT COUNT(*) AS n FROM reports').get().n;
-        const embed = new EmbedBuilder().setColor(0x687887).setTitle('ZÉNITH · CENTRE DE GESTION')
-          .setDescription('**Panneau administrateur actualisé.**')
-          .addFields(
-            { name: 'Dossiers ouverts', value: String(open), inline: true },
-            { name: 'Mandats total', value: String(total), inline: true },
-            { name: 'Rapports', value: String(reports), inline: true }
-          ).setTimestamp();
-        return interaction.update({ embeds: [embed] });
-      }
-      if (action === 'calls') {
-        const rows = db.prepare("SELECT reference,title,subject,status,created_at FROM mandates WHERE status <> 'CLOS' ORDER BY id DESC LIMIT 10").all();
-        const embed = new EmbedBuilder().setColor(0x687887).setTitle('ZÉNITH · APPELS OUVERTS')
-          .setDescription(rows.length ? rows.map(m => `**${m.reference}** · ${m.title}\\nPersonne RP : ${m.subject} · ${m.status}`).join('\\n\\n') : 'Aucun appel ouvert.');
-        const components = rows.slice(0, 5).map(m => new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId('zpanel:close:' + m.reference).setLabel('Clôturer ' + m.reference).setStyle(ButtonStyle.Secondary)
-        ));
-        return interaction.reply({ ephemeral: true, embeds: [embed], components });
-      }
-      if (action === 'close') {
-        const reference = clean(interaction.customId.split(':')[2], 20).toUpperCase();
-        const mandate = findMandate.get(reference);
-        if (!mandate) return interaction.reply({ ephemeral: true, content: 'Dossier introuvable.' });
-        if (mandate.status === 'CLOS') return interaction.reply({ ephemeral: true, content: 'Dossier déjà clôturé.' });
-        const now = new Date().toISOString();
-        closeMandate.run(now, now, reference);
-        return interaction.reply({ ephemeral: true, content: 'Dossier ' + reference + ' clôturé et archivé.' });
-      }
-      if (action === 'mandates') {
-        const rows = allMandates.all().slice(0, 12);
-        const embed = new EmbedBuilder().setColor(0x687887).setTitle('ZÉNITH · REGISTRE DES MANDATS')
-          .setDescription(rows.length ? rows.map(m => `**${m.reference}** · ${m.title} · ${m.status}\\nResponsable : ${m.assignee || 'Non attribué'}`).join('\\n\\n') : 'Aucun mandat enregistré.');
-        return interaction.reply({ ephemeral: true, embeds: [embed] });
-      }
-      if (action === 'reports') {
-        const rows = allReports.all().slice(0, 10);
-        const embed = new EmbedBuilder().setColor(0x687887).setTitle('ZÉNITH · RAPPORTS ARCHIVÉS')
-          .setDescription(rows.length ? rows.map(r => `**${r.reference}** · ${r.title} · ${r.category}\\nAuteur : ${r.author}`).join('\\n\\n') : 'Aucun rapport enregistré.');
-        return interaction.reply({ ephemeral: true, embeds: [embed] });
-      }
-    }
-
-    if (interaction.isModalSubmit() && interaction.customId === 'zpanel:reportmodal') {
-      if (interaction.user.id !== '1321096321599410218') return interaction.reply({ ephemeral: true, content: 'Accès refusé.' });
-      const category = clean(interaction.fields.getTextInputValue('category'), 40);
-      const title = clean(interaction.fields.getTextInputValue('title'), 120);
-      const content = clean(interaction.fields.getTextInputValue('content'), 1500);
-      const report = createReport({ category, title, author: interaction.user.tag, content });
-      const channel = await client.channels.fetch(process.env.CALLS_CHANNEL_ID);
-      if (!channel?.isTextBased() || !channel.send) return interaction.reply({ ephemeral: true, content: 'Rapport archivé, mais salon de publication inaccessible.' });
-      const embed = new EmbedBuilder().setColor(0x687887).setTitle('Rapport ZÉNITH · ' + report.reference)
-        .addFields(
-          { name: 'Catégorie', value: report.category },
-          { name: 'Titre', value: report.title },
-          { name: 'Auteur', value: report.author },
-          { name: 'Compte rendu RP', value: report.content }
-        ).setTimestamp(new Date(report.created_at));
-      await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
-      return interaction.reply({ ephemeral: true, content: 'Rapport ' + report.reference + ' créé, publié et archivé.' });
-    }
-
-    if (interaction.isModalSubmit() && interaction.customId === 'zpanel:grademodal') {
-      if (interaction.user.id !== '1321096321599410218') return interaction.reply({ ephemeral: true, content: 'Accès refusé.' });
-      const grades = ['Général d’armée','Général de corps d’armée','Général de division','Général de brigade','Colonel','Lieutenant-colonel','Commandant','Capitaine','Lieutenant','Sous-lieutenant','Aspirant','Major','Adjudant-chef','Adjudant','Sergent-chef','Sergent','Caporal-chef','Caporal','Soldat'];
-      const userId = clean(interaction.fields.getTextInputValue('userid'), 25);
-      const grade = clean(interaction.fields.getTextInputValue('grade'), 40);
-      if (!/^\d{17,20}$/.test(userId) || !grades.includes(grade)) {
-        return interaction.reply({ ephemeral: true, content: 'Identifiant Discord ou grade invalide. Utilise un des 19 grades officiels.' });
-      }
-      db.prepare('INSERT INTO members (user_id,grade,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET grade=excluded.grade,updated_by=excluded.updated_by,updated_at=excluded.updated_at')
-        .run(userId, grade, interaction.user.id, new Date().toISOString());
-      return interaction.reply({ ephemeral: true, content: 'Grade **' + grade + '** attribué au membre <@' + userId + '>.' });
-    }
-
     if (interaction.isButton() && interaction.customId.startsWith('close:')) {
-      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-        return interaction.reply({ ephemeral: true, content: 'Permission Discord « Gérer le serveur » requise.' });
-      }
       const reference = clean(interaction.customId.slice(6), 20).toUpperCase();
       const mandate = findMandate.get(reference);
       if (!mandate) return interaction.reply({ ephemeral: true, content: 'Mandat introuvable.' });
