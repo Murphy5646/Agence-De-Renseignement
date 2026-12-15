@@ -1,15 +1,25 @@
 # ZÉNITH — Bot Discord et portail d'appels
 
-## Portail
-Le portail GitHub Pages propose exactement trois rubriques : Appels, Lore, Informations complémentaires.
-Aucune connexion ni authentification Discord n'est demandée. Le lien du portail est à distribuer uniquement aux membres du Conseil O5 / autorités O5 désignées.
+## Portail public par lien
+Le portail GitHub Pages reste accessible sans connexion. Toute personne disposant du lien peut ouvrir le formulaire et transmettre un appel. Le lien non diffusé n'est pas une authentification : il peut être partagé.
 
-**Important :** un site sans connexion ne peut pas vérifier que la personne qui l'utilise est membre du Conseil O5. Toute personne qui obtient ou partage le lien peut transmettre un appel. Le lien non diffusé limite la visibilité, mais ne constitue pas un contrôle d'accès sécurisé.
+Le portail n'expose plus les routes de consultation des dossiers et rapports. Il n'affiche que l'état technique du service et permet de transmettre un appel.
+
+## Protection anti-spam
+- Limite par adresse IP : 4 appels sur 10 minutes.
+- Limite globale : 25 appels par minute.
+- Champ piège anti-robot dans le formulaire.
+- Taille maximale des requêtes JSON : 12 Ko.
+- Vérification du type, du motif et du secteur avant publication.
+- Origines navigateur autorisées limitées à l'adresse GitHub Pages configurée.
+
+Les compteurs anti-spam sont conservés en mémoire : ils sont réinitialisés lors d'un redémarrage du processus. Cette protection réduit le spam courant, mais ne remplace pas un service anti-abus persistant ou un proxy de protection contre les attaques distribuées.
 
 ## Fonctionnement
-- Les autorités ouvrent le site et remplissent le formulaire d'appel.
-- Le bot transmet les informations dans le salon défini par CALLS_CHANNEL_ID.
-- Le message Discord ne contient pas le nom, le pseudonyme ou l'identifiant de la personne ayant rempli le formulaire.
+- Le portail transmet les appels au bot.
+- Le bot publie dans le salon défini par CALLS_CHANNEL_ID.
+- L'identité du visiteur n'est pas affichée dans Discord.
+- Un appel n'est confirmé au navigateur qu'après publication réussie dans Discord.
 - Les commandes internes restent sur Discord : /zenith, /dossier, /rapport.
 
 ## Hébergement
@@ -18,11 +28,20 @@ Bot/API : FadeHost, Node.js 20+, commande npm start.
 API : https://escouade-zenith.fadehost.app
 
 ## Variables FadeHost
-DISCORD_TOKEN, CLIENT_ID, GUILD_ID, CALLS_CHANNEL_ID, ALLOWED_ORIGINS, PORT, DATABASE_PATH.
-Aucun secret OAuth2 ni identifiant de rôle VIP n'est nécessaire dans cette version.
+DISCORD_TOKEN, CLIENT_ID, GUILD_ID, CALLS_CHANNEL_ID, ALLOWED_ORIGINS, PORT (facultatif), DATABASE_PATH (facultatif).
+
+Exemple d'origine autorisée : https://murphy5646.github.io.
 
 ## Discord
-Le bot doit avoir accès au salon de transmission et la permission d'y envoyer des messages et des embeds.
+Le bot doit être membre du serveur et disposer dans le salon de transmission des permissions nécessaires pour voir le salon, envoyer des messages et intégrer des liens/embeds.
+
+## Vérifications avant déploiement
+1. Installer les dépendances avec npm install.
+2. Vérifier la syntaxe avec npm run check.
+3. Démarrer avec npm start.
+4. Vérifier /health et le statut du bot.
+5. Envoyer un appel de test et confirmer sa publication dans le salon Discord.
+6. Envoyer plusieurs appels rapprochés : le portail doit finir par répondre avec le code HTTP 429.
 
 ## Confidentialité
-L'identité du demandeur du portail n'est pas demandée et n'est pas publiée dans Discord. Le service est destiné au jeu de rôle fictif. N'y saisissez aucune donnée personnelle réelle.
+Le portail ne demande pas de connexion Discord et n'affiche pas l'identité de la personne ayant transmis un appel. Les adresses IP servent uniquement à appliquer la limitation anti-spam en mémoire et ne sont pas enregistrées dans la base SQLite. N'utilisez pas le service pour transmettre des données personnelles réelles.
